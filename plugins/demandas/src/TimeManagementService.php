@@ -14,6 +14,7 @@ final class TimeManagementService
     private $db;
     private array $settingsCache = [];
     private ?array $holidayRows = null;
+    private array $scheduleCache = [];
     public function __construct() { global $DB; $this->db = $DB; }
     private array $newFiles = [];
     private array $removedFiles = [];
@@ -79,7 +80,37 @@ final class TimeManagementService
         return $this->settingsCache[$userId]=['users_id'=>$userId,'work_start'=>'08:00:00','work_end'=>'17:00:00','lunch_minutes'=>60,'tolerance_minutes'=>5,'working_days_json'=>'[1,2,3,4,5]','state_code'=>'','municipality'=>'','bank_initial_minutes'=>0,'bank_start_date'=>date('Y-01-01'),'openproject_user_href'=>'','openproject_user_name'=>''];
     }
 
+    public function scheduleHistory(int $userId): array
+    {
+        if (!TimeAccess::canSettings($userId)) TimeAccess::checkAttendance($userId);
+        return $this->scheduleCache[$userId] ??= WorkSchedule::rows($userId);
+    }
+
+    public function settingsAt(int $userId, string $date): array
+    {
+        return WorkSchedule::resolve($this->scheduleHistory($userId), $date, $this->settings($userId));
+    }
+
+    public function pointBlocked(int $userId, string $date): bool
+    {
+        return WorkSchedule::blocked($this->scheduleHistory($userId), $date);
+    }
+
+    private function assertPointSchedule(int $userId, string $date): void
+    {
+        if ($this->pointBlocked($userId, $date)) throw new RuntimeException(WorkSchedule::BLOCK_MESSAGE);
+    }
+
     public function saveSettings(int $userId, array $input): void
+    {
+        TimeAccess::checkSettings($userId);
+        OperationGuard::run('attendance:'.$userId, function () use ($userId,$input) {
+            try { OperationGuard::transaction(fn() => $this->saveSettingsUnlocked($userId,$input)); }
+            finally { unset($this->settingsCache[$userId],$this->scheduleCache[$userId]); }
+        });
+    }
+
+    private function saveSettingsUnlocked(int $userId, array $input): void
     {
         TimeAccess::checkSettings($userId);
         $start = $this->time((string)($input['work_start'] ?? '08:00'));
@@ -91,7 +122,7 @@ final class TimeManagementService
         $bankStart=(string)($current['bank_start_date']??'');
         if(array_key_exists('bank_initial_balance',$input)){
             $bankInitial=$this->historicalBalance((string)$input['bank_initial_balance']);
-            if($bankInitial===0)$bankStart='';
+            if($bankInitial===0)$bankStart=(int)($current['bank_initial_minutes']??0)===0?(string)($current['bank_start_date']??''):'';
             else{
                 $bankStart=trim((string)($input['bank_start_date']??''));
                 if($bankStart==='')throw new RuntimeException('Informe a data a partir da qual o saldo histórico será acumulado.');
@@ -106,10 +137,26 @@ final class TimeManagementService
             'state_code'=>mb_strtoupper(mb_substr(trim((string)($input['state_code'] ?? '')),0,2)),
             'municipality'=>mb_substr(trim((string)($input['municipality'] ?? '')),0,120),
             'bank_initial_minutes'=>$bankInitial,'bank_start_date'=>$bankStart?:null,
-            'openproject_user_href'=>$canMap ? trim((string)($input['openproject_user_href'] ?? '')) : (string)($current['openproject_user_href'] ?? ''),
-            'openproject_user_name'=>$canMap ? mb_substr(trim((string)($input['openproject_user_name'] ?? '')),0,255) : (string)($current['openproject_user_name'] ?? ''),
+            'openproject_user_href'=>$canMap && array_key_exists('openproject_user_href',$input) ? trim((string)($input['openproject_user_href'] ?? '')) : (string)($current['openproject_user_href'] ?? ''),
+            'openproject_user_name'=>$canMap && array_key_exists('openproject_user_name',$input) ? mb_substr(trim((string)($input['openproject_user_name'] ?? '')),0,255) : (string)($current['openproject_user_name'] ?? ''),
             'date_mod'=>date('Y-m-d H:i:s'),
         ];
+        $from = trim((string)($input['effective_from'] ?? ''));
+        $schedule = WorkSchedule::snapshot($data);
+        $currentSchedule = WorkSchedule::snapshot($this->settingsAt($userId,date('Y-m-d')));
+        if ($from !== '') {
+            $from = $this->date($from);
+            if ($from < WorkSchedule::TRANSITION) throw new RuntimeException('As novas vigências devem iniciar em 14/12/2026 ou depois. O período anterior é preservado.');
+            if (count(json_decode($data['working_days_json'],true)) === 0) throw new RuntimeException('Selecione ao menos um dia de trabalho.');
+            if ($this->minutesBetween($start,$end) <= (int)$data['lunch_minutes']) throw new RuntimeException('O intervalo deve ser menor que o período entre entrada e saída.');
+            WorkSchedule::seed($userId,$current);
+            WorkSchedule::append($userId,$from,$schedule,trim((string)($input['schedule_reason']??'')));
+            $this->audit('schedule.create',$userId,['effective_from'=>$from,'settings'=>$schedule]);
+        } elseif ($schedule != $currentSchedule) {
+            throw new RuntimeException('Para alterar a jornada, informe o início da vigência e o motivo.');
+        }
+        // Legacy row remains the historical baseline; bank and mapping stay independent.
+        foreach (WorkSchedule::FIELDS as $field) $data[$field]=$current[$field];
         $existing = $current;
         if (!empty($existing['id'])) $this->write('update','glpi_plugin_demandas_user_time_settings',$data,['id'=>(int)$existing['id']]);
         else { $data['date_creation']=date('Y-m-d H:i:s'); $this->write('insert','glpi_plugin_demandas_user_time_settings',$data); }
@@ -120,7 +167,7 @@ final class TimeManagementService
     private function savePunchesUnlocked(int $userId, string $date, array $times, string $note=''): int
     {
         TimeAccess::checkAttendance($userId, true);
-        $this->date($date); $count=0;
+        $this->date($date); $this->assertPointSchedule($userId,$date); $count=0;
         foreach (array_unique(array_filter(array_map('trim',$times))) as $time) {
             $time=$this->time($time); $at=$date.' '.$time.':00';
             $exists=false; foreach($this->db->request(['FROM'=>'glpi_plugin_demandas_punches','WHERE'=>['users_id'=>$userId,'punch_at'=>$at],'LIMIT'=>1]) as $_) {$exists=true;}
@@ -134,6 +181,7 @@ final class TimeManagementService
     {
         TimeAccess::checkAttendance($userId, true);
         $this->date($date);
+        $this->assertPointSchedule($userId,$date);
         $existing=[];
         foreach($this->db->request(['FROM'=>'glpi_plugin_demandas_punches','WHERE'=>['users_id'=>$userId,['punch_at'=>['>=',$date.' 00:00:00']],['punch_at'=>['<=',$date.' 23:59:59']]]]) as $row) $existing[(int)$row['id']]=$row;
         $kept=[];$saved=0;$seenTimes=[];
@@ -162,7 +210,7 @@ final class TimeManagementService
             $this->audit('absence.remove',$userId,['date'=>$date]);return;
         }
         $kind=(string)($input['absence_kind']??'unjustified');if(!in_array($kind,['justified','unjustified'],true))throw new RuntimeException('Tipo de falta inválido.');
-        $whole=(string)($input['absence_scope']??'whole')==='whole';$settings=$this->settings($userId);
+        $whole=(string)($input['absence_scope']??'whole')==='whole';$this->assertPointSchedule($userId,$date);$settings=$this->settingsAt($userId,$date);
         $start=$whole?substr((string)$settings['work_start'],0,5):$this->time((string)($input['absence_start']??''));
         $end=$whole?substr((string)$settings['work_end'],0,5):$this->time((string)($input['absence_end']??''));
         $minutes=$this->minutesBetween($start,$end)-($whole?(int)$settings['lunch_minutes']:0);
@@ -177,7 +225,7 @@ final class TimeManagementService
     private function saveAbsenceUnlocked(int $userId, array $input, ?array $file=null): void
     {
         TimeAccess::checkAttendance($userId, true);
-        $date=$this->date((string)($input['absence_date']??'')); $kind=(string)($input['kind']??'');
+        $date=$this->date((string)($input['absence_date']??'')); $this->assertPointSchedule($userId,$date); $kind=(string)($input['kind']??'');
         if(!in_array($kind,['justified','unjustified'],true)) throw new RuntimeException('Tipo de ausência inválido.');
         $minutes=max(0,(int)($input['minutes']??0));
         $this->write('insert','glpi_plugin_demandas_absences',['users_id'=>$userId,'absence_date'=>$date,'kind'=>$kind,'minutes'=>$minutes ?: null,'reason'=>mb_substr(trim((string)($input['reason']??'')),0,2000),'created_by'=>(int)Session::getLoginUserID(),'date_creation'=>date('Y-m-d H:i:s')]);
@@ -342,7 +390,7 @@ final class TimeManagementService
     private function calculateDay(int $userId,string $date,array $punches,array $absences): array
     {
         $punches=array_values($punches);$absences=array_values($absences);
-        $s=$this->settings($userId); $weekday=(int)(new DateTimeImmutable($date))->format('N'); $workdays=json_decode((string)$s['working_days_json'],true)?:[1,2,3,4,5];
+        $s=$this->settingsAt($userId,$date); $weekday=(int)(new DateTimeImmutable($date))->format('N'); $workdays=json_decode((string)$s['working_days_json'],true)?:[1,2,3,4,5];
         $daily=max(0,$this->minutesBetween(substr($s['work_start'],0,5),substr($s['work_end'],0,5))-(int)$s['lunch_minutes']);
         $holiday=$this->holidayFor($userId,$date); $substitute=$this->isSubstituteDate($date);
         $nonWorkingDay=$holiday!==null||$substitute;
@@ -557,7 +605,7 @@ final class TimeManagementService
     private function assertActivity(int$wp,string$href):void{if($wp<=0||$href===''||!str_starts_with($href,'/api/v3/time_entries/activities/'))throw new RuntimeException('Selecione uma atividade válida para a Work Package.');}
 
     private function holidayRows():array{if($this->holidayRows===null)$this->holidayRows=array_values(iterator_to_array($this->db->request(['FROM'=>'glpi_plugin_demandas_holidays','ORDER'=>['scope DESC']])));return$this->holidayRows;}
-    private function holidayFor(int $u,string $d):?array{$s=$this->settings($u);foreach($this->holidayRows()as$r){if((string)$r['holiday_date']!==$d)continue;if($r['scope']==='state'&&$r['state_code']!==$s['state_code'])continue;if($r['scope']==='municipal'&&mb_strtolower((string)$r['municipality'])!==mb_strtolower((string)$s['municipality']))continue;return$r;}return null;}
+    private function holidayFor(int $u,string $d):?array{$s=$this->settingsAt($u,$d);foreach($this->holidayRows()as$r){if((string)$r['holiday_date']!==$d)continue;if($r['scope']==='state'&&$r['state_code']!==$s['state_code'])continue;if($r['scope']==='municipal'&&mb_strtolower((string)$r['municipality'])!==mb_strtolower((string)$s['municipality']))continue;return$r;}return null;}
     private function isSubstituteDate(string $d):bool{foreach($this->holidayRows()as$r)if((string)($r['substitute_date']??'')===$d)return true;return false;}
     private function minutesBetween(string $a,string $b):int{[$ah,$am]=array_map('intval',explode(':',$a));[$bh,$bm]=array_map('intval',explode(':',$b));return max(0,$bh*60+$bm-$ah*60-$am);}
     private function historicalBalance(string $value):int

@@ -1,5 +1,9 @@
 # Gestão de Demandas
 
+## Candidata 0.38.0 — jornadas com vigência
+
+Histórico por colaborador, novas cargas por data, preservação dos saldos anteriores e bloqueio de ponto a partir de 14/12/2026 sem nova vigência aplicável. Controle auxiliar; mudança interna da empresa. Configure em Minha jornada; informe data e motivo. [Roteiro e limites](../../docs/RELEASE_0.38.0.md).
+
 ## Versão 0.37.0 — desempenho das entradas de tempo
 
 Esta versão também inclui pesquisa no seletor de WPs vinculadas (número da WP, chamado e título) e título editável ao criar uma WP, com sugestão baseada no chamado e validação no backend.

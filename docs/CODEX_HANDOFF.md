@@ -1,5 +1,10 @@
 # Guia de continuidade — Plugin Gestão de Demandas
 
+## Candidata 0.38.0 — vigências de jornada
+
+Pedido autorizado em 11/12/2026: controle auxiliar, novas jornadas por data, manter dados/permissões/saldos, transição interna em 14/12 e permitir futuras cargas 40/42/44h. `WorkSchedule` mantém snapshots somente acrescentados. Migração sem regravar settings/punches/absences. `settingsAt` resolve por data; `settings()` mantém metadados e baseline. `saveSettings` compartilha lock attendance por usuário e transação com auditoria. Não substituir o baseline ao cadastrar uma versão futura. `WorkSchedule::blocked` exige versão explícita com início >=14/12 e <=data lançada; um simples POST de configuração sem vigência não libera. Cadastro posterior não libera datas anteriores ao próprio início. Bloqueio backend nos métodos de ponto e criação de ausências; não há exceção administrativa. Novas versões não podem atingir fatos existentes. Cargas são derivadas de horários e dias, sem certificação legal. Roteiro/limites em `docs/RELEASE_0.38.0.md`. Aguardar validação humana antes de publicar. Homologação atualizada/ativa em 0.38.0; regressão geral e testes específicos de backend/interface aprovados. Dados e direitos antigos preservados por hash; somente quatro metadados da consulta automática de release mudaram na configuração. Backup da chave/configuração exclusivamente dentro do container, fora do repositório. Evidências e limitações no roteiro da candidata.
+
+
 ## Release 0.37.0 — publicação autorizada
 
 Validação humana local aprovada em 19/11/2026. Publicar na main, conferir o workflow remoto e gerar a release com ZIP, SHA256, manifesto e `docs/RELEASE_0.37.0.md`. O roteiro acumula os cuidados desde 0.32.0; nenhum backup privado acompanha os anexos. As notas de preparação abaixo são históricas.
