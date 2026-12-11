@@ -37,3 +37,39 @@ Testes específicos aprovados no Docker descartável: 40h/42h/44h, dia anterior 
 Homologação 8180 atualizada e ativa na candidata 0.38.0. Todos os 21 grupos de tabelas/direitos anteriores preservados por hash; a configuração só mudou nos quatro metadados da consulta automática de release (versão, links, data de consulta). Credenciais e demais configurações comparadas com o backup sem diferenças. A nova tabela contém apenas cópias da configuração anterior; nenhuma nova jornada foi escolhida para os colaboradores da homologação.
 
 Evidências privadas: `dist/schedule-quality.log`, `dist/schedule-specific.log`, `dist/schedule-ui.log`, capturas `dist/schedule-*.png` e hashes antes/depois. Backup privado do banco em `dist/before-schedule.sql`, ignorado pelo Git. Backup real de configuração/chave mantido exclusivamente no container em `/tmp/before-schedule-config-real.tar.gz`; a revisão automática recusou copiá-lo para o diretório do projeto. Antes de atualizar produção, a infraestrutura deve manter seu próprio backup externo, persistente e protegido, de banco, documentos e configuração/chave. Nenhum segredo acompanha o pacote ou o diff.
+
+
+## Continuar a homologação no notebook pessoal
+
+A candidata está na branch **`codex/schedule-effective-dates`**. A main continua na versão publicada 0.37.0. O código, os testes e este contexto são sincronizados pelo Git; bancos/volumes Docker, anexos, `.env`, `integration.env`, tokens, chaves e evidências privadas não acompanham o checkout. Um ambiente novo terá dados próprios de homologação.
+
+Com Git, Docker Desktop e PowerShell disponíveis, para um clone novo:
+
+```powershell
+git clone --branch codex/schedule-effective-dates https://github.com/euzebioalves/glpi-gestao-demandas.git Demandas
+cd Demandas
+.\start.ps1
+```
+
+Em um clone já existente, primeiro confira `git status` e preserve qualquer trabalho local antes de trocar de branch:
+
+```powershell
+git fetch origin
+git switch codex/schedule-effective-dates
+git pull --ff-only origin codex/schedule-effective-dates
+.\start.ps1
+```
+
+Não use reset nem remova volumes para fazer a atualização. Se o Git recusar a troca por alterações locais, preserve-as antes de prosseguir. Em clone novo, `git switch` descobre a branch remota após o fetch.
+
+Siga o README para a preparação inicial dos ambientes e da massa fictícia, inclusive `configure-mvp.ps1` quando necessário. Depois, no GLPI `http://localhost:8180`, acesse **Configuração > Plugins**: em instalação nova, **Instalar/Ativar** Gestão de Demandas; em instalação existente, **Atualizar** sem desinstalar. Confirme **0.38.0 ativa** e recarregue com Ctrl+F5. O OpenProject local fica em `http://localhost:8280`; a senha inicial é gerada no `.env` dessa máquina. Não reutilize automaticamente as credenciais do outro computador.
+
+Roteiro manual mínimo:
+
+1. Antes de cadastrar nova vigência, confira os saldos e uma data anterior a 14/12/2026; tente lançar em 14/12 e confirme o aviso e o bloqueio.
+2. Cadastre a nova jornada com início em 14/12/2026, horários/dias que totalizem 40 horas semanais, intervalo de 120 minutos conforme a decisão interna e motivo. Confira a prévia e o histórico.
+3. Confirme a liberação de 14/12 e a preservação das datas/saldos anteriores. Use apenas dados fictícios de homologação.
+4. Para testar mudanças futuras para 42h/44h, escolha datas posteriores à última vigência **e a todos os registros existentes**. Como esta etapa não permite editar/cancelar vigências, use um colaborador fictício separado para ensaiar vários cenários.
+5. Teste também um perfil sem administração: ele não pode configurar a jornada de terceiros. Consulte as limitações acima antes de registrar novas marcações.
+
+Os testes automatizados têm requisitos adicionais e usam exclusivamente o Docker descartável 8386; consulte `docs/VALIDACAO_CONTINUA.md`. Não executar fixtures mutáveis na homologação 8180. Comece a continuação lendo `AGENTS.md`, `README.md`, `docs/CODEX_HANDOFF.md` e `plugins/demandas/README.md`. Aguardar a validação humana para autorizar merge e release.
