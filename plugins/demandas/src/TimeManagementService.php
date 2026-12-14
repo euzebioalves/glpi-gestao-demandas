@@ -52,7 +52,8 @@ final class TimeManagementService
     private function attendanceOperation(int $userId, callable $operation): mixed
     {
         TimeAccess::checkAttendance($userId, true);
-        return OperationGuard::run('attendance:'.$userId, function () use ($operation) {
+        return OperationGuard::run('attendance:'.$userId, function () use ($userId,$operation) {
+            unset($this->settingsCache[$userId],$this->scheduleCache[$userId]);
             // File cleanup must follow the outermost database commit.
             if (OperationGuard::inTransaction()) throw new RuntimeException('A gravação do ponto deve ser iniciada fora de outra transação.');
             $this->newFiles = $this->removedFiles = [];
@@ -190,7 +191,6 @@ final class TimeManagementService
     {
         TimeAccess::checkAttendance($userId, true);
         $this->date($date);
-        $this->assertPointSchedule($userId,$date);
         $existing=[];
         foreach($this->db->request(['FROM'=>'glpi_plugin_demandas_punches','WHERE'=>['users_id'=>$userId,['punch_at'=>['>=',$date.' 00:00:00']],['punch_at'=>['<=',$date.' 23:59:59']]]]) as $row) $existing[(int)$row['id']]=$row;
         $kept=[];$saved=0;$seenTimes=[];
@@ -200,13 +200,18 @@ final class TimeManagementService
             if(isset($seenTimes[$time]))throw new RuntimeException('Existem duas marcações no mesmo horário.');$seenTimes[$time]=true;
             $id=(int)($record['id']??0);$at=$date.' '.$time.':00';
             if($id<=0 || !isset($existing[$id]))foreach($existing as$existingId=>$existingRow)if($existingRow['punch_at']===$at){$id=$existingId;break;}
+            // Missing schedule prevents NEW punches, never maintenance of facts
+            // already owned by this user on this date. Authorization stays above.
+            if(!isset($existing[$id]))$this->assertPointSchedule($userId,$date);
+            if(isset($kept[$id]))throw new RuntimeException('A mesma marcação foi informada mais de uma vez. Atualize a página.');
             $data=['punch_at'=>$at,'punch_type'=>$this->punchType((string)($record['type']??'')),'nsr'=>mb_substr(trim((string)($record['nsr']??'')),0,50),'note'=>mb_substr(trim((string)($record['note']??'')),0,500)];
             if($id>0&&isset($existing[$id])){$this->write('update','glpi_plugin_demandas_punches',$data,['id'=>$id,'users_id'=>$userId]);$kept[$id]=true;}
             else{$data+=['users_id'=>$userId,'source'=>'manual','created_by'=>(int)Session::getLoginUserID(),'date_creation'=>date('Y-m-d H:i:s')];$this->write('insert','glpi_plugin_demandas_punches',$data);}
             $saved++;
         }
         foreach($existing as $id=>$row)if(!isset($kept[$id]))$this->write('delete','glpi_plugin_demandas_punches',['id'=>$id,'users_id'=>$userId]);
-        $this->audit('punches.sync',$userId,['date'=>$date,'count'=>$saved]);return $saved;
+        $after=array_values(iterator_to_array($this->db->request(['FROM'=>'glpi_plugin_demandas_punches','WHERE'=>['users_id'=>$userId,['punch_at'=>['>=',$date.' 00:00:00']],['punch_at'=>['<=',$date.' 23:59:59']]],'ORDER'=>'punch_at ASC'])));
+        $this->audit('punches.sync',$userId,['date'=>$date,'count'=>$saved,'before'=>array_values($existing),'after'=>$after]);return $saved;
     }
 
     private function syncDayAbsenceUnlocked(int $userId,string $date,string $action,array $input,array $files=[]):void

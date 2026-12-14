@@ -143,6 +143,8 @@ def main():
             run('node', 'tests/time-performance.cjs')
             php('schedule-versions.php')
             run('node', 'tests/schedule-versions.cjs')
+            php('attendance-maintenance.php')
+            run('node', 'tests/attendance-maintenance.cjs')
         finally:
             for pid in workers:
                 if pid.isdigit():

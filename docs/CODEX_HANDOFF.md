@@ -1,5 +1,11 @@
 # Guia de continuidade — Plugin Gestão de Demandas
 
+## Release 0.38.1 — publicação autorizada (14/12/2026)
+
+Suíte integrada local aprovada. Homologação 8180 atualizada/ativa em 0.38.1, 20 hashes das tabelas do plugin e direitos de perfil preservados. Backup da chave/configuração e banco apenas em `/tmp/before-attendance-0381*` dos containers, sem cópia para Git. Evidências/limites no roteiro da candidata. Usuário autorizou consolidar e publicar a correção em nova release para atualização pela infraestrutura. Conferir workflow antes do merge e da publicação.
+
+Produção identificou bloqueio circular: ponto anterior ao upgrade impede vigência e a vigência ausente impede excluir o ponto. Pedido autoriza manutenção própria e administrativa inclusive exclusão; preservar direitos atuais/entidades e sem exclusão automática. `saveDayPunchesUnlocked` exige vigência somente para IDs não pertencentes aos registros existentes do alvo/data. Edição/exclusão existentes passam pela mesma autorização, lock e transação; `punches.sync` guarda antes/depois. Interface permite salvar manutenção de dias com fatos, desabilita adicionar enquanto bloqueado, backend revalida. Remoção de ausência segue permitida, criação/alteração exige vigência. Calendário exibe saldo de ausência sem marcações. Cálculo permanece inalterado: usuário confirmou −13h16 até ontem + −8h provisórias de hoje = −21h16. Nenhum reparo de saldo necessário. Testes novos integrados ao runner; ver `docs/RELEASE_0.38.1.md`. Publicação autorizada pelo usuário. As proibições históricas de apagar para liberar abaixo são substituídas exclusivamente pela manutenção explícita e auditada autorizada neste pedido; nunca apagar automaticamente ou forçar SQL.
+
 ## Release 0.38.0 — publicação autorizada
 
 Validação humana aprovada em 14/12/2026, com autorização para merge na main, conferência do workflow e release. `docs/RELEASE_0.38.0.md` inclui roteiro de produção acumulado desde 0.32.0 e alerta específico: registros já existentes desde 14/12 impedem vigência retroativa que os afete; preservar e encaminhar à revisão administrativa. Não apagar registros ou forçar SQL para liberar. Notas de preparação abaixo são históricas.
