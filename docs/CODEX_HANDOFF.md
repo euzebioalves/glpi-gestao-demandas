@@ -1,5 +1,9 @@
 # Guia de continuidade — Plugin Gestão de Demandas
 
+## Release 0.38.2 — reempacotamento autorizado
+
+Usuário solicitou nova release para instalar novamente após divergência entre arquivo setup.php 0.38.1 e painel 0.38.0 em produção. Reempacotar a lógica publicada da 0.38.1, alterando apenas versão/documentação. Não incluir o protótipo de confirmação de jornada equivalente, guardado separadamente e não validado. Sem mudança de saldo, vigência, direitos ou migração nova. Nova versão não contorna pasta errada/OPcache; o pacote completo deve ser aplicado ao diretório ativo e o fluxo nativo concluído. Ver `docs/RELEASE_0.38.2.md`; conferir workflow e hashes antes da publicação.
+
 ## Release 0.38.1 — publicação autorizada (14/12/2026)
 
 Suíte integrada local aprovada. Homologação 8180 atualizada/ativa em 0.38.1, 20 hashes das tabelas do plugin e direitos de perfil preservados. Backup da chave/configuração e banco apenas em `/tmp/before-attendance-0381*` dos containers, sem cópia para Git. Evidências/limites no roteiro da candidata. Usuário autorizou consolidar e publicar a correção em nova release para atualização pela infraestrutura. Conferir workflow antes do merge e da publicação.
