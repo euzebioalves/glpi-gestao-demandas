@@ -51,6 +51,7 @@ final class UserTimeProfile extends CommonDBTM
         $csrf = Session::getNewCSRFToken();
         echo "<div class='m-3'>";
         if ($canSettings) {
+            WorkScheduleForm::summary($settings,$service->scheduleHistory($userId));
             WorkScheduleForm::history($service->scheduleHistory($userId));
             echo "<div class='card mb-4'><div class='card-header'><h3 class='card-title'>Jornada e vínculo com o OpenProject</h3></div><div class='card-body'>";
             echo "<form method='post' action='/plugins/demandas/front/user-time-profile.form.php'><input type='hidden' name='_glpi_csrf_token' value='{$csrf}'><input type='hidden' name='users_id' value='{$userId}'><input type='hidden' name='save_settings' value='1'>";

@@ -29,22 +29,45 @@ ok($t->month($uid,2026,12)['2026-12-11']===$before,'Dia histórico preservado ap
 ok((int)$t->settings($uid)['bank_initial_minutes']===123,'Saldo inicial preservado');
 ok($t->settings($uid)['openproject_user_href']==='/api/v3/users/999','Mapeamento OpenProject preservado');
 ok($t->settingsAt($uid,'2026-12-14')['state_code']==='GO'&&$t->settingsAt($uid,'2026-12-14')['municipality']==='Cidade QA','Localização anterior preservada sem campos no formulário');
+$active=Schedule::active(Schedule::rows($uid),date('Y-m-d'));
+$edit=array_replace($base,['schedule_action'=>'edit_active','schedule_id'=>$active['id'],'schedule_revision'=>Schedule::revision($active),'lunch_minutes'=>90,'schedule_reason'=>'Ajuste da vigência ativa']);
+$t->saveSettings($uid,$edit);
+ok($t->settingsAt($uid,'2026-12-14')['lunch_minutes']===90,'Edição ativa sem fatos atualiza a vigência');
+fails(fn()=>$t->saveSettings($uid,$edit),'mudou');
+$active=Schedule::active(Schedule::rows($uid),date('Y-m-d'));
+$edit['schedule_revision']=Schedule::revision($active);$edit['lunch_minutes']=120;
+$t->saveSettings($uid,$edit);
+ok($t->month($uid,2026,12)['2026-12-11']===$before,'Edição ativa preserva dia anterior');
+$active=Schedule::active(Schedule::rows($uid),date('Y-m-d'));$edit['schedule_revision']=Schedule::revision($active);$edit['lunch_minutes']=90;
+$editBefore=Schedule::rows($uid);
+$DB->doQuery("CREATE TRIGGER schedule_edit_fail_audit BEFORE INSERT ON glpi_plugin_demandas_time_audit FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic edit audit failure'");
+try{$failed=false;try{$t->saveSettings($uid,$edit);}catch(Throwable){$failed=true;}ok($failed&&Schedule::rows($uid)===$editBefore,'Falha de auditoria reverte edição da ativa');}
+finally{$DB->doQuery('DROP TRIGGER IF EXISTS schedule_edit_fail_audit');}
+
 $t->saveDay($uid,'2026-12-14',[['time'=>'08:00'],['time'=>'12:00'],['time'=>'14:00'],['time'=>'18:00']],'keep',[]);
 $day=$t->month($uid,2026,12)['2026-12-14'];ok($day['expected']===480&&$day['balance']===0,'Nova vigência calcula oito horas');
 fails(fn()=>$t->saveSettings($uid,$base),'depois da última');
 $next=array_replace($base,['effective_from'=>'2026-12-15','lunch_minutes'=>90,'schedule_reason'=>'Sobreposição com fato futuro']);
 $t->saveDay($uid,'2026-12-16',[['time'=>'08:00'],['time'=>'18:00']],'keep',[]);
 fails(fn()=>$t->saveSettings($uid,$next),'Existem marcações');
-fails(fn()=>$t->saveSettings($uid,array_replace($next,['effective_from'=>'2027-01-01','schedule_reason'=>''])),'motivo');
-$t->saveSettings($uid,array_replace($base,['effective_from'=>'2027-01-01','work_end'=>'18:00','lunch_minutes'=>96,'schedule_reason'=>'42 horas']));
-$t->saveSettings($uid,array_replace($base,['effective_from'=>'2027-02-01','work_end'=>'18:18','lunch_minutes'=>90,'schedule_reason'=>'44 horas']));
-ok($t->settingsAt($uid,'2027-01-04')['lunch_minutes']===96,'42h em nova vigência');
-ok($t->settingsAt($uid,'2027-02-01')['lunch_minutes']===90,'44h em nova vigência');
+fails(fn()=>$t->saveSettings($uid,array_replace($next,['effective_from'=>'2099-01-01','schedule_reason'=>''])),'motivo');
+$t->saveSettings($uid,array_replace($base,['effective_from'=>'2099-01-01','work_end'=>'18:00','lunch_minutes'=>96,'schedule_reason'=>'42 horas']));
+$t->saveSettings($uid,array_replace($base,['effective_from'=>'2099-02-01','work_end'=>'18:18','lunch_minutes'=>90,'schedule_reason'=>'44 horas']));
+ok($t->settingsAt($uid,'2099-01-04')['lunch_minutes']===96,'42h em nova vigência');
+ok($t->settingsAt($uid,'2099-02-01')['lunch_minutes']===90,'44h em nova vigência');
 ok($t->month($uid,2026,12)['2026-12-11']===$before,'Histórico intacto após três novas cargas');
+$active=Schedule::active(Schedule::rows($uid),date('Y-m-d'));
+$edit=array_replace($base,['schedule_action'=>'edit_active','schedule_id'=>$active['id'],'schedule_revision'=>Schedule::revision($active),'lunch_minutes'=>90,'schedule_reason'=>'Alteração protegida']);
+fails(fn()=>$t->saveSettings($uid,$edit),'Existem marcações');
+$edit['effective_from']='2026-12-17';$t->saveSettings($uid,$edit);
+ok($t->settingsAt($uid,'2026-12-16')['lunch_minutes']===120&&$t->settingsAt($uid,'2026-12-17')['lunch_minutes']===90,'Edição divide período após fatos sem recalcular dias anteriores');
+ok($t->settingsAt($uid,'2099-01-04')['lunch_minutes']===96&&$t->settingsAt($uid,'2099-02-01')['lunch_minutes']===90,'Edição ativa preserva vigências futuras');
+$edit['schedule_id']=99999999;fails(fn()=>$t->saveSettings($uid,$edit),'mudou');
+$edits=count($DB->request(['FROM'=>'glpi_plugin_demandas_time_audit','WHERE'=>['target_users_id'=>$uid,'action'=>'schedule.edit']]));ok($edits===3,'Edições auditadas com trilha anterior e posterior');
 $history=Schedule::rows($uid);Schedule::seed($uid,$t->settings($uid));ok(Schedule::rows($uid)===$history,'Migração idempotente');
 $state=Schedule::rows($uid);$settings=$t->settings($uid);
 $DB->doQuery("CREATE TRIGGER schedule_fail_audit BEFORE INSERT ON glpi_plugin_demandas_time_audit FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic schedule audit failure'");
-try { $failed=false;try{$t->saveSettings($uid,array_replace($base,['effective_from'=>'2027-03-01','schedule_reason'=>'Rollback']));}catch(Throwable){$failed=true;}ok($failed&&Schedule::rows($uid)===$state&&$t->settings($uid)===$settings,'Falha de auditoria reverte vigência e metadados'); }
+try { $failed=false;try{$t->saveSettings($uid,array_replace($base,['effective_from'=>'2099-03-01','schedule_reason'=>'Rollback']));}catch(Throwable){$failed=true;}ok($failed&&Schedule::rows($uid)===$state&&$t->settings($uid)===$settings,'Falha de auditoria reverte vigência e metadados'); }
 finally { $DB->doQuery('DROP TRIGGER IF EXISTS schedule_fail_audit'); }
 $_SESSION['glpiactiveprofile'][DP::VIEW_OWN_ATTENDANCE]=0;
 $denied=false;try{$t->saveSettings($uid,$base);}catch(\Glpi\Exception\Http\AccessDeniedHttpException){$denied=true;}ok($denied,'Permissão de alteração própria continua obrigatória');

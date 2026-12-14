@@ -11,4 +11,5 @@ if(!$id)throw new RuntimeException('Fixture não criado.');
 $DB->delete('glpi_profiles_users',['users_id'=>$id]);
 $pu=new Profile_User();$pu->add(['users_id'=>$id,'profiles_id'=>(int)$association['profiles_id'],'entities_id'=>0,'is_recursive'=>0]);
 $DB->update('glpi_users',['profiles_id'=>(int)$association['profiles_id'],'entities_id'=>0],['id'=>$id]);
+\GlpiPlugin\Demandas\WorkSchedule::seed($id,(new \GlpiPlugin\Demandas\TimeManagementService())->settings($id));
 echo json_encode(['id'=>$id,'login'=>$login]);

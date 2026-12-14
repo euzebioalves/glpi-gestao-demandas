@@ -144,14 +144,22 @@ final class TimeManagementService
         $from = trim((string)($input['effective_from'] ?? ''));
         $schedule = WorkSchedule::snapshot($data);
         $currentSchedule = WorkSchedule::snapshot($this->settingsAt($userId,date('Y-m-d')));
+        $action=(string)($input['schedule_action']??'new');
+        if(!in_array($action,['new','edit_active'],true))throw new RuntimeException('Operação de jornada inválida.');
+        if($action==='edit_active'&&$from==='')throw new RuntimeException('Informe a data a partir da qual a edição será aplicada.');
         if ($from !== '') {
             $from = $this->date($from);
             if ($from < WorkSchedule::TRANSITION) throw new RuntimeException('As novas vigências devem iniciar em 14/12/2026 ou depois. O período anterior é preservado.');
             if (count(json_decode($data['working_days_json'],true)) === 0) throw new RuntimeException('Selecione ao menos um dia de trabalho.');
             if ($this->minutesBetween($start,$end) <= (int)$data['lunch_minutes']) throw new RuntimeException('O intervalo deve ser menor que o período entre entrada e saída.');
             WorkSchedule::seed($userId,$current);
-            WorkSchedule::append($userId,$from,$schedule,trim((string)($input['schedule_reason']??'')));
-            $this->audit('schedule.create',$userId,['effective_from'=>$from,'settings'=>$schedule]);
+            if($action==='edit_active'){
+                $before=WorkSchedule::editActive($userId,(int)($input['schedule_id']??0),(string)($input['schedule_revision']??''),$from,$schedule,trim((string)($input['schedule_reason']??'')));
+                $this->audit('schedule.edit',$userId,['effective_from'=>$from,'before'=>$before,'after'=>$schedule,'reason'=>trim((string)$input['schedule_reason'])]);
+            }else{
+                WorkSchedule::append($userId,$from,$schedule,trim((string)($input['schedule_reason']??'')));
+                $this->audit('schedule.create',$userId,['effective_from'=>$from,'settings'=>$schedule]);
+            }
         } elseif ($schedule != $currentSchedule) {
             throw new RuntimeException('Para alterar a jornada, informe o início da vigência e o motivo.');
         }

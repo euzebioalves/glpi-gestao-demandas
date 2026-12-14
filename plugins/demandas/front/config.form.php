@@ -312,7 +312,7 @@ function demandasRenderConfigurationTutorial(): void
     </section>
     <h3 class="h4">Jornadas com vigência — controle auxiliar</h3>
     <p>Em Gerência &gt; Horas e Ponto &gt; Minha jornada, informe horários, intervalo, dias, início da nova vigência e motivo. O histórico anterior é preservado. Na transição interna de 14/12/2026, cada colaborador precisa cadastrar uma nova vigência para lançar ponto dessa data em diante. O servidor também aplica esse bloqueio. Quem já administra o ponto pode configurar para colaboradores no seu escopo, sem novas permissões. Novas cargas (inclusive 40h, 42h ou 44h) dependem dos horários e dias escolhidos; sua validade deve ser confirmada pela empresa. O plugin não certifica conformidade trabalhista.</p>
-    <p>Uma vigência não pode substituir a anterior nem atingir marcações ou ausências existentes. Para ajustes históricos excepcionais, solicite análise administrativa; não apague registros para contornar a proteção.</p>
+    <p>O histórico identifica status, início, fim e autor; registros legados importados são identificados como migração automática, sem atribuição fictícia de autoria. Para editar, selecione Editar vigência ativa, informe a data de aplicação e o motivo. Sem marcações/ausências no período, é possível corrigir a vigência; se houver registros, escolha uma data posterior para preservar o período anterior. Edições são auditadas e não alteram vigências futuras. Para ajustes históricos excepcionais, solicite análise administrativa; não apague registros para contornar a proteção.</p>
     <p class="form-hint mt-4 mb-0">Este tutorial é parte da configuração do plugin. Toda nova funcionalidade que altere o processo de configuração deve atualizar esta aba e o histórico do plugin.</p>
   </div>
 </div>
