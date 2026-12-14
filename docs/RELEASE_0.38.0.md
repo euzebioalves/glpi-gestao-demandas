@@ -73,3 +73,12 @@ Roteiro manual mínimo:
 5. Teste também um perfil sem administração: ele não pode configurar a jornada de terceiros. Consulte as limitações acima antes de registrar novas marcações.
 
 Os testes automatizados têm requisitos adicionais e usam exclusivamente o Docker descartável 8386; consulte `docs/VALIDACAO_CONTINUA.md`. Não executar fixtures mutáveis na homologação 8180. Comece a continuação lendo `AGENTS.md`, `README.md`, `docs/CODEX_HANDOFF.md` e `plugins/demandas/README.md`. Aguardar a validação humana para autorizar merge e release.
+
+
+## Ajuste visual após primeira validação — 14/12/2026
+
+Minha jornada apresenta Entrada, Saída, Intervalo, Tolerância, Saldo histórico e Início da acumulação na primeira linha em telas grandes, com quebra responsiva em telas menores. Vigência e motivo ficam alinhados pelo topo, sem deslocamento provocado pelas dicas. UF e Município foram retirados dos dois formulários individuais; valores já existentes continuam preservados no servidor e nas versões, inclusive em um salvamento sem esses campos, para manter as regras anteriores de feriados.
+
+O título editável da WP permanece disponível na criação inicial e adicional pelo chamado. É possível alterar a sugestão antes de criar a WP. A edição de documentação de uma WP já criada não renomeia seu título nesta versão.
+
+Validação do ajuste: sintaxe/política PHP, alinhamento medido dos seis inputs principais e de vigência/motivo no desktop, ausência de UF/Município nos formulários, layouts 390/1366 e temas claro/escuro. Backend confirmou preservação da localização antiga sem esses campos no POST. Evidências privadas: `dist/schedule-alignment-ui.log` e `dist/schedule-alignment-backend.log`.

@@ -58,8 +58,6 @@ final class UserTimeProfile extends CommonDBTM
             echo "<div class='col-md-3'><label class='form-label'>Saída</label><input class='form-control' type='time' name='work_end' value='" . self::h(substr((string)$settings['work_end'],0,5)) . "' required></div>";
             echo "<div class='col-md-3'><label class='form-label'>Intervalo de almoço (min)</label><input class='form-control' type='number' min='0' max='360' name='lunch_minutes' value='" . (int)$settings['lunch_minutes'] . "'></div>";
             echo "<div class='col-md-3'><label class='form-label'>Tolerância diária (min)</label><input class='form-control' type='number' min='0' max='60' name='tolerance_minutes' value='" . (int)$settings['tolerance_minutes'] . "'></div>";
-            echo "<div class='col-md-2'><label class='form-label'>UF</label><input class='form-control' maxlength='2' name='state_code' value='" . self::h((string)$settings['state_code']) . "'></div>";
-            echo "<div class='col-md-4'><label class='form-label'>Município</label><input class='form-control' name='municipality' value='" . self::h((string)$settings['municipality']) . "'></div>";
             echo "<div class='col-md-6'><label class='form-label'>Usuário do OpenProject</label><input class='form-control' name='openproject_user_href' placeholder='/api/v3/users/123' value='" . self::h((string)$settings['openproject_user_href']) . "'><div class='form-hint'>Preenchimento administrativo usado para atribuir corretamente entradas de tempo.</div></div>";
             WorkScheduleForm::fields($settings);
             echo "</div><button class='btn btn-primary mt-3'>Salvar configuração individual</button></form></div></div>";
