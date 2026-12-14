@@ -1,5 +1,9 @@
 # Gestão de Demandas
 
+## Versão 0.38.2 — novo pacote de atualização
+
+Contém as mesmas correções da 0.38.1, com nova identificação para reinstalação e conferência. Preserva regras, dados, schema e permissões. Instalar o pacote completo na pasta ativa e concluir a atualização/ativação no GLPI, sem desinstalar. [Roteiro resumido](https://github.com/euzebioalves/glpi-gestao-demandas/blob/v0.38.2/docs/RELEASE_0.38.2.md).
+
 ## 0.38.1 — manutenção de ponto
 
 Permite corrigir/excluir marcações existentes sem a nova vigência, mantendo as permissões próprias/administrativas e o bloqueio de inclusões. Auditoria guarda antes/depois; calendário mostra saldo de ausência sem ponto. Nenhuma alteração de cálculo, dados por migração ou direitos. [Roteiro](https://github.com/euzebioalves/glpi-gestao-demandas/blob/v0.38.1/docs/RELEASE_0.38.1.md).

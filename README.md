@@ -1,5 +1,9 @@
 # MVP de Gestão de Demandas — GLPI + OpenProject
 
+## Plugin 0.38.2 — novo pacote de atualização
+
+Reempacota as correções da 0.38.1 com nova identificação de versão. Sem mudança de regras, schema ou permissões. Substituir a pasta ativa pelo pacote completo e concluir a atualização/ativação no GLPI; se persistir a versão antiga, conferir o diretório ativo e o cache do PHP. [Instalação resumida](docs/RELEASE_0.38.2.md).
+
 ## 0.38.1 — manutenção de ponto
 
 Correção do bloqueio de edição/exclusão de marcações já existentes sem a nova vigência. Mantém autorização própria/administrativa, audita antes/depois e conserva o bloqueio de novas marcações. Calendário exibe saldo de ausências sem ponto; cálculo inalterado. [Roteiro](docs/RELEASE_0.38.1.md).
