@@ -219,3 +219,5 @@ Os testes/CI da 0.38.0 ficam fora do ZIP. Não é necessário instalar Node.js, 
 Fontes históricas deste roteiro: [0.32.0](RELEASE_0.32.0.md), [0.32.1](RELEASE_0.32.1.md), [0.33.0](RELEASE_0.33.0.md), [0.34.0](RELEASE_0.34.0.md) e [0.35.0](RELEASE_0.35.0.md).
 
 Conferência em runner Linux limpo: o primeiro salvamento apenas de metadados agora grava também o baseline na mesma transação. Isso evita que uma atualização posterior acrescente esse baseline tardiamente, preservando a verificação de idempotência mesmo com operações remotas pendentes. Esse baseline não libera o bloqueio da transição.
+
+A linha de vigência/motivo usa uma grade compartilhada para os rótulos e outra linha comum para os controles; mantém alinhamento mesmo com quebra de texto por fontes diferentes. A conferência de posição dos inputs permanece obrigatória no workflow Chromium/Linux.

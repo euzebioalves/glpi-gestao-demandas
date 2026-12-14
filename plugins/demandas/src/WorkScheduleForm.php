@@ -12,8 +12,15 @@ final class WorkScheduleForm
         $id=(int)($settings['schedule_id']??0);
         echo "<input type='hidden' name='schedule_id' value='{$id}'><input type='hidden' name='schedule_revision' value='".self::h((string)($settings['schedule_revision']??''))."'>";
         echo "<div class='col-12'><label class='form-label'>Operação na jornada</label><select class='form-select' name='schedule_action'><option value='new'>Cadastrar nova vigência / salvar demais dados</option><option value='edit_active'".($id===0?' disabled':'').">Editar vigência ativa</option></select><div class='form-hint'>Ao editar, informe abaixo a data de aplicação e o motivo. Se houver ponto ou ausência no período afetado, escolha uma data posterior aos registros. A parte anterior e as vigências futuras são preservadas.</div></div>";
-        echo "<div class='col-md-4'><label class='form-label'>Início da vigência / alteração</label><input class='form-control' type='date' name='effective_from' min='2026-12-14' data-active-from='".self::h((string)($settings['schedule_from']??''))."'><div class='form-hint'>Na transição, use 14/12/2026. Deixe vazio para salvar somente os demais dados, sem mudar a jornada.</div></div>";
-        echo "<div class='col-md-8'><label class='form-label'>Motivo da nova jornada</label><input class='form-control' name='schedule_reason' maxlength='500' placeholder='Ex.: alteração interna da jornada para 40 horas semanais'></div><div class='col-12'><label class='form-label'>Dias de trabalho</label><div class='d-flex flex-wrap gap-3'>";
+        echo <<<'CSS'
+<style>
+.schedule-effective-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-areas:"date-label reason-label" "date reason" "hint .";gap:.5rem 1rem;align-items:start}
+.schedule-effective-grid .form-control{min-width:0;margin-top:0}
+.schedule-effective-grid .form-label{margin:0}
+@media(max-width:767px){.schedule-effective-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"date-label" "date" "hint" "reason-label" "reason"}}
+</style>
+CSS;
+        echo "<div class='col-12'><div class='schedule-effective-grid'><label class='form-label' style='grid-area:date-label'>Início da vigência / alteração</label><label class='form-label' style='grid-area:reason-label'>Motivo da nova jornada</label><input style='grid-area:date' class='form-control' type='date' name='effective_from' min='2026-12-14' data-active-from='".self::h((string)($settings['schedule_from']??''))."'><input style='grid-area:reason' class='form-control' name='schedule_reason' maxlength='500' placeholder='Ex.: alteração interna da jornada para 40 horas semanais'><div class='form-hint' style='grid-area:hint'>Na transição, use 14/12/2026. Deixe vazio para salvar somente os demais dados, sem mudar a jornada.</div></div></div><div class='col-12'><label class='form-label'>Dias de trabalho</label><div class='d-flex flex-wrap gap-3'>";
         echo "<input type='hidden' name='working_days[]' value='0'>";
         $days=json_decode($settings['working_days_json'],true)?:[];
         foreach ([1=>'Segunda',2=>'Terça',3=>'Quarta',4=>'Quinta',5=>'Sexta',6=>'Sábado',7=>'Domingo'] as $day=>$name) {
