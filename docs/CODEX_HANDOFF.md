@@ -1,6 +1,10 @@
 # Guia de continuidade — Plugin Gestão de Demandas
 
-## Candidata 0.38.0 — vigências de jornada
+## Release 0.38.0 — publicação autorizada
+
+Validação humana aprovada em 14/12/2026, com autorização para merge na main, conferência do workflow e release. `docs/RELEASE_0.38.0.md` inclui roteiro de produção acumulado desde 0.32.0 e alerta específico: registros já existentes desde 14/12 impedem vigência retroativa que os afete; preservar e encaminhar à revisão administrativa. Não apagar registros ou forçar SQL para liberar. Notas de preparação abaixo são históricas.
+
+## Preparação 0.38.0 — vigências de jornada
 
 Revisão de 14/12: histórico resolve criadores pelo GLPI, identifica ID zero como migração automática sem autor original conhecido, mostra status Ativa/Inativa/Programada e limites derivados. Resumo Jornada ativa salva separado da Prévia do formulário (não salva). `schedule_action=edit_active` revalida ID/revision sob lock/transaction: pode corrigir snapshot de ativa formal sem fatos em seu período, ou inserir sucessora dentro desse período a partir da aplicação escolhida, preservando trecho anterior e próximas vigências. Baseline nunca sobrescrito. Fatos em período afetado bloqueiam a edição. Auditoria `schedule.edit` captura antes/depois, motivo e ator. Não editar inativas/programadas nem apagar dados para liberar alteração. Sem novo schema/direito; revisão permanece candidata local. Regressão integrada completa e rollback de edição por falha de auditoria aprovados; 23 hashes da homologação preservados. Evidências e regras finais em `docs/RELEASE_0.38.0.md`.
 
