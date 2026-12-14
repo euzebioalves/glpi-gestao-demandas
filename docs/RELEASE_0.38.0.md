@@ -221,3 +221,5 @@ Fontes históricas deste roteiro: [0.32.0](RELEASE_0.32.0.md), [0.32.1](RELEASE_
 Conferência em runner Linux limpo: o primeiro salvamento apenas de metadados agora grava também o baseline na mesma transação. Isso evita que uma atualização posterior acrescente esse baseline tardiamente, preservando a verificação de idempotência mesmo com operações remotas pendentes. Esse baseline não libera o bloqueio da transição.
 
 A linha de vigência/motivo usa uma grade compartilhada para os rótulos e outra linha comum para os controles; mantém alinhamento mesmo com quebra de texto por fontes diferentes. A conferência de posição dos inputs permanece obrigatória no workflow Chromium/Linux.
+
+Os seis controles principais também compartilham uma linha de grade no desktop. A medição de alinhamento lê todos os retângulos no mesmo quadro da página, depois de aguardar fontes e abertura do formulário, evitando comparar instantes diferentes de uma animação. O limite de diferença de posição continua inferior a dois pixels.
