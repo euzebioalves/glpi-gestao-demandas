@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import zipfile
+from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / 'plugins/demandas'
@@ -67,15 +68,24 @@ def check():
     print(f'PASS: segredos conhecidos, lockfile e conteúdo do pacote ({len(files)} arquivos)')
     return files
 
+def package_timestamp():
+    # A fixed date across releases can keep stale OPcache entries alive after
+    # extraction. The commit date is reproducible and advances with releases.
+    instant = datetime.fromtimestamp(int(run('git', 'show', '-s', '--format=%ct', 'HEAD').strip()), timezone.utc)
+    if not 1980 <= instant.year <= 2107:
+        raise ValueError('Data do commit fora do intervalo suportado pelo ZIP')
+    return (instant.year, instant.month, instant.day, instant.hour, instant.minute, instant.second // 2 * 2)
+
 def build():
     files = check()
     version = re.search(rb"PLUGIN_DEMANDAS_VERSION', '([0-9.]+)'", files['demandas/setup.php']).group(1).decode()
     target = ROOT / 'dist/quality'
     target.mkdir(parents=True, exist_ok=True)
     archive = target / f'demandas-{version}.zip'
+    timestamp = package_timestamp()
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as output:
         for name, content in files.items():
-            entry = zipfile.ZipInfo(name, (2020, 1, 1, 0, 0, 0))
+            entry = zipfile.ZipInfo(name, timestamp)
             entry.compress_type = zipfile.ZIP_DEFLATED
             entry.external_attr = 0o100644 << 16
             output.writestr(entry, content)
@@ -86,6 +96,7 @@ def build():
     archive.with_suffix('.sha256').write_text(f'{digest}  {archive.name}\n', encoding='ascii')
     provenance = {'version': version, 'commit': run('git', 'rev-parse', 'HEAD').decode().strip(),
                   'dirty': bool(run('git', 'status', '--porcelain', '--untracked-files=no').strip()),
+                  'zip_timestamp_utc': datetime(*timestamp, tzinfo=timezone.utc).isoformat(),
                   'sha256': digest, 'files': {n: hashlib.sha256(c).hexdigest() for n, c in files.items()}}
     archive.with_suffix('.manifest.json').write_text(json.dumps(provenance, indent=2) + '\n', encoding='utf-8')
     print(f'PASS: ZIP determinístico conferido, checksum e manifesto em dist/quality ({version})')

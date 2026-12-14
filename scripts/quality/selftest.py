@@ -26,6 +26,17 @@ temporary_root = quality.ROOT / 'dist/quality'
 temporary_root.mkdir(parents=True, exist_ok=True)
 
 class Gates(unittest.TestCase):
+    def test_package_dates_follow_commit(self):
+        with patch.object(quality, 'run', return_value=b'1767225600\n'):
+            first = quality.package_timestamp()
+            self.assertEqual(first, (2026, 1, 1, 0, 0, 0))
+            self.assertEqual(first, quality.package_timestamp())
+        with patch.object(quality, 'run', return_value=b'1767225604\n'):
+            self.assertEqual(quality.package_timestamp(), (2026, 1, 1, 0, 0, 4))
+            self.assertNotEqual(first, quality.package_timestamp())
+        with patch.object(quality, 'run', return_value=b'0\n'), self.assertRaises(ValueError):
+            quality.package_timestamp()
+
     def test_mutation_target_guard(self):
         for scenario in ['wrong-host', 'wrong-port', 'shared-volume']:
             app = {'Config': {'Env': ['GLPI_DB_HOST=' + ('production' if scenario == 'wrong-host' else runner.DB)]},
