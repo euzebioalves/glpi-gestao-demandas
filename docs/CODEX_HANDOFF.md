@@ -2,6 +2,8 @@
 
 ## Release 0.38.2 — reempacotamento autorizado
 
+Correção adicional no empacotamento antes da publicação: trocar data ZIP fixa 2020 pela data UTC do commit (resolução ZIP de 2s), mantida determinística. `package_timestamp()` compartilhada pelo gate e pelo gerador do pacote publicado. Teste negativo/estabilidade em selftest. Repro isolada em container descartável com OPcache CLI habilitado/validate_timestamps=1/revalidate_freq=0: old -> sobrescrita com mesma data mantém old -> data nova entrega new. Não atribuir como causa confirmada de produção sem configuração do servidor. Código funcional do plugin continua idêntico à 0.38.1 exceto versão/README; rascunho da release deve apontar ao commit final e anexos regenerados antes de publicar.
+
 Usuário solicitou nova release para instalar novamente após divergência entre arquivo setup.php 0.38.1 e painel 0.38.0 em produção. Reempacotar a lógica publicada da 0.38.1, alterando apenas versão/documentação. Não incluir o protótipo de confirmação de jornada equivalente, guardado separadamente e não validado. Sem mudança de saldo, vigência, direitos ou migração nova. Nova versão não contorna pasta errada/OPcache; o pacote completo deve ser aplicado ao diretório ativo e o fluxo nativo concluído. Ver `docs/RELEASE_0.38.2.md`; conferir workflow e hashes antes da publicação.
 
 ## Release 0.38.1 — publicação autorizada (14/12/2026)

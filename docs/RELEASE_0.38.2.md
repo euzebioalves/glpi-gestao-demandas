@@ -2,6 +2,8 @@
 
 Novo pacote solicitado pelo usuário para reinstalação e conferência de versão. Contém as mesmas correções funcionais da [0.38.1](RELEASE_0.38.1.md), com identificação **0.38.2**. Sem novas regras de cálculo, alterações de permissões, schema ou exclusão automática de dados.
 
+O ZIP passa a usar a data UTC do commit, com resolução de dois segundos do formato ZIP, em vez da data fixa 01/01/2020 usada em todos os pacotes anteriores. Isso conserva a reprodutibilidade e permite que a substituição apresente uma data nova ao PHP. Em teste isolado com OPcache e validação de timestamps habilitada, conteúdo substituído com data idêntica permaneceu antigo; ao mudar a data, o PHP passou a executar o novo conteúdo. Esse mecanismo pode contribuir para a divergência observada em produção, mas não comprova a configuração daquele servidor. OPcache sem validação de timestamps ainda pode exigir reinício do serviço PHP.
+
 ## Instalação resumida
 
 1. Fazer backup do banco, documentos, plugin e configuração, incluindo `glpicrypt.key`.
