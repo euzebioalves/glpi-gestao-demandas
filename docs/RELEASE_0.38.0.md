@@ -217,4 +217,3 @@ O backup do GLPI não desfaz entradas de tempo ou WPs já criadas/alteradas no O
 Os testes/CI da 0.38.0 ficam fora do ZIP. Não é necessário instalar Node.js, Playwright ou executar `scripts/quality`, `tests`, `configure-mvp.ps1` ou scripts de reset no servidor de produção. A análise estática/segredos tem cobertura limitada e o inventário PHP não é auditoria completa de CVEs do GLPI ou do sistema operacional.
 
 Fontes históricas deste roteiro: [0.32.0](RELEASE_0.32.0.md), [0.32.1](RELEASE_0.32.1.md), [0.33.0](RELEASE_0.33.0.md), [0.34.0](RELEASE_0.34.0.md) e [0.35.0](RELEASE_0.35.0.md).
-

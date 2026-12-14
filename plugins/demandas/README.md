@@ -2,7 +2,7 @@
 
 ## Versão 0.38.0 — jornadas com vigência
 
-Histórico por colaborador, novas cargas por data, preservação dos saldos anteriores e bloqueio de ponto a partir de 14/12/2026 sem nova vigência aplicável. Controle auxiliar; mudança interna da empresa. Validada pelo usuário em 14/12/2026, com publicação autorizada. Configure em Minha jornada; informe data e motivo. [Roteiro e limites](../../docs/RELEASE_0.38.0.md).
+Histórico por colaborador, novas cargas por data, preservação dos saldos anteriores e bloqueio de ponto a partir de 14/12/2026 sem nova vigência aplicável. Controle auxiliar; mudança interna da empresa. Validada pelo usuário em 14/12/2026, com publicação autorizada. Configure em Minha jornada; informe data e motivo. [Roteiro e limites](https://github.com/euzebioalves/glpi-gestao-demandas/blob/v0.38.0/docs/RELEASE_0.38.0.md).
 
 ## Versão 0.37.0 — desempenho das entradas de tempo
 
