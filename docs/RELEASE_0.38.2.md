@@ -4,6 +4,8 @@ Novo pacote solicitado pelo usuário para reinstalação e conferência de vers�
 
 O ZIP passa a usar a data UTC do commit, com resolução de dois segundos do formato ZIP, em vez da data fixa 01/01/2020 usada em todos os pacotes anteriores. Isso conserva a reprodutibilidade e permite que a substituição apresente uma data nova ao PHP. Em teste isolado com OPcache e validação de timestamps habilitada, conteúdo substituído com data idêntica permaneceu antigo; ao mudar a data, o PHP passou a executar o novo conteúdo. Esse mecanismo pode contribuir para a divergência observada em produção, mas não comprova a configuração daquele servidor. OPcache sem validação de timestamps ainda pode exigir reinício do serviço PHP.
 
+O pacote inclui o campo de horário Unix do ZIP para preservar o instante UTC na extração, independentemente do fuso do servidor, e metadados POSIX explícitos para gerar os mesmos bytes em Windows/Linux.
+
 ## Instalação resumida
 
 1. Fazer backup do banco, documentos, plugin e configuração, incluindo `glpicrypt.key`.

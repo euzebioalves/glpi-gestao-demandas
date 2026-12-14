@@ -6,6 +6,7 @@ import unittest
 import subprocess
 import sys
 import json
+import struct
 from unittest.mock import patch
 
 container = None
@@ -26,6 +27,11 @@ temporary_root = quality.ROOT / 'dist/quality'
 temporary_root.mkdir(parents=True, exist_ok=True)
 
 class Gates(unittest.TestCase):
+    def test_package_metadata_is_portable_utc(self):
+        entry = quality.zip_entry('demandas/setup.php', (2026,1,1,0,0,0))
+        self.assertEqual(entry.create_system, 3)
+        self.assertEqual(struct.unpack('<HHBI', entry.extra), (0x5455,5,1,1767225600))
+
     def test_package_dates_follow_commit(self):
         with patch.object(quality, 'run', return_value=b'1767225600\n'):
             first = quality.package_timestamp()

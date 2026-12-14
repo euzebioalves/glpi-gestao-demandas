@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import zipfile
+import struct
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,6 +77,19 @@ def package_timestamp():
         raise ValueError('Data do commit fora do intervalo suportado pelo ZIP')
     return (instant.year, instant.month, instant.day, instant.hour, instant.minute, instant.second // 2 * 2)
 
+def zip_entry(name, timestamp):
+    entry = zipfile.ZipInfo(name, timestamp)
+    entry.create_system = 3  # Stable POSIX metadata even when built on Windows.
+    entry.compress_type = zipfile.ZIP_DEFLATED
+    entry.external_attr = 0o100644 << 16
+    # Extended Unix time avoids interpreting the UTC DOS date as server-local
+    # time (which could otherwise leave files dated hours into the future).
+    epoch = int(datetime(*timestamp, tzinfo=timezone.utc).timestamp())
+    if not 0 <= epoch <= 0xffffffff:
+        raise ValueError('Data fora do intervalo do campo Unix do ZIP')
+    entry.extra = struct.pack('<HHBI', 0x5455, 5, 1, epoch)
+    return entry
+
 def build():
     files = check()
     version = re.search(rb"PLUGIN_DEMANDAS_VERSION', '([0-9.]+)'", files['demandas/setup.php']).group(1).decode()
@@ -85,9 +99,7 @@ def build():
     timestamp = package_timestamp()
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as output:
         for name, content in files.items():
-            entry = zipfile.ZipInfo(name, timestamp)
-            entry.compress_type = zipfile.ZIP_DEFLATED
-            entry.external_attr = 0o100644 << 16
+            entry = zip_entry(name, timestamp)
             output.writestr(entry, content)
     with zipfile.ZipFile(archive) as output:
         assert set(output.namelist()) == set(files)
