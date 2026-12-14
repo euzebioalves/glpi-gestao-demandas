@@ -12,4 +12,8 @@ $DB->delete('glpi_profiles_users',['users_id'=>$id]);
 $pu=new Profile_User();$pu->add(['users_id'=>$id,'profiles_id'=>(int)$association['profiles_id'],'entities_id'=>0,'is_recursive'=>0]);
 $DB->update('glpi_users',['profiles_id'=>(int)$association['profiles_id'],'entities_id'=>0],['id'=>$id]);
 \GlpiPlugin\Demandas\WorkSchedule::seed($id,(new \GlpiPlugin\Demandas\TimeManagementService())->settings($id));
+if (!empty($input['legacy_punch'])) {
+    $DB->insert('glpi_plugin_demandas_punches',['users_id'=>$id,'punch_at'=>'2026-12-14 08:03:00','source'=>'manual','created_by'=>$id,'note'=>'QA anterior à atualização']);
+    $DB->insert('glpi_plugin_demandas_absences',['users_id'=>$id,'absence_date'=>'2026-12-09','kind'=>'unjustified','minutes'=>480,'is_full_day'=>1,'reason'=>'QA ausência integral','created_by'=>$id]);
+}
 echo json_encode(['id'=>$id,'login'=>$login]);

@@ -1,5 +1,9 @@
 # MVP de Gestão de Demandas — GLPI + OpenProject
 
+## 0.38.1 — manutenção de ponto
+
+Correção do bloqueio de edição/exclusão de marcações já existentes sem a nova vigência. Mantém autorização própria/administrativa, audita antes/depois e conserva o bloqueio de novas marcações. Calendário exibe saldo de ausências sem ponto; cálculo inalterado. [Roteiro](docs/RELEASE_0.38.1.md).
+
 ## Plugin 0.38.0 — jornadas com vigência
 
 Histórico por colaborador, novas cargas por data, preservação dos saldos anteriores e bloqueio de ponto a partir de 14/12/2026 sem nova vigência aplicável. Controle auxiliar; mudança interna da empresa. Validada pelo usuário em 14/12/2026, com publicação autorizada. Configure em Minha jornada; informe data e motivo. [Roteiro e limites](docs/RELEASE_0.38.0.md).

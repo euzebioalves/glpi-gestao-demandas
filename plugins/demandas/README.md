@@ -1,5 +1,9 @@
 # Gestão de Demandas
 
+## 0.38.1 — manutenção de ponto
+
+Permite corrigir/excluir marcações existentes sem a nova vigência, mantendo as permissões próprias/administrativas e o bloqueio de inclusões. Auditoria guarda antes/depois; calendário mostra saldo de ausência sem ponto. Nenhuma alteração de cálculo, dados por migração ou direitos. [Roteiro](https://github.com/euzebioalves/glpi-gestao-demandas/blob/v0.38.1/docs/RELEASE_0.38.1.md).
+
 ## Versão 0.38.0 — jornadas com vigência
 
 Histórico por colaborador, novas cargas por data, preservação dos saldos anteriores e bloqueio de ponto a partir de 14/12/2026 sem nova vigência aplicável. Controle auxiliar; mudança interna da empresa. Validada pelo usuário em 14/12/2026, com publicação autorizada. Configure em Minha jornada; informe data e motivo. [Roteiro e limites](https://github.com/euzebioalves/glpi-gestao-demandas/blob/v0.38.0/docs/RELEASE_0.38.0.md).
