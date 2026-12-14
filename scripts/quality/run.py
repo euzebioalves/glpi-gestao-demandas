@@ -141,6 +141,8 @@ def main():
             run(sys.executable, 'tests/operations.py')
             run('node', 'tests/operations-http.cjs')
             run('node', 'tests/time-performance.cjs')
+            php('schedule-versions.php')
+            run('node', 'tests/schedule-versions.cjs')
         finally:
             for pid in workers:
                 if pid.isdigit():

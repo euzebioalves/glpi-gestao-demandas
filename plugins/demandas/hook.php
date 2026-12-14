@@ -219,6 +219,17 @@ function plugin_demandas_install(): bool
         `openproject_user_name` varchar(255) DEFAULT NULL, `date_creation` timestamp NULL DEFAULT NULL, `date_mod` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`), UNIQUE KEY `uniq_user` (`users_id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $db->doQuery("CREATE TABLE IF NOT EXISTS `glpi_plugin_demandas_schedule_versions` (
+        `id` int unsigned NOT NULL AUTO_INCREMENT, `users_id` int unsigned NOT NULL,
+        `effective_from` date NOT NULL, `settings_json` text NOT NULL,
+        `created_by` int unsigned NOT NULL DEFAULT 0, `reason` varchar(500) NOT NULL DEFAULT '',
+        `date_creation` timestamp NULL DEFAULT NULL,
+        PRIMARY KEY (`id`), UNIQUE KEY `uniq_user_effective` (`users_id`,`effective_from`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    // Snapshot only; never rewrite existing settings, punches, absences or balances.
+    foreach ($db->request(['FROM'=>'glpi_plugin_demandas_user_time_settings']) as $row) {
+        \GlpiPlugin\Demandas\WorkSchedule::seed((int)$row['users_id'], $row);
+    }
     $db->doQuery("CREATE TABLE IF NOT EXISTS `glpi_plugin_demandas_punches` (
         `id` int unsigned NOT NULL AUTO_INCREMENT, `users_id` int unsigned NOT NULL, `punch_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
         `punch_type` varchar(30) DEFAULT NULL, `nsr` varchar(50) DEFAULT NULL,
@@ -514,7 +525,7 @@ function plugin_demandas_uninstall(): bool
     $db = DBConnection::getReadConnection();
     $db->doQuery('DROP TABLE IF EXISTS `glpi_plugin_demandas_backlog_preferences`');
     $db->doQuery('DROP TABLE IF EXISTS `glpi_plugin_demandas_dashboard_preferences`');
-    foreach (['followup_jobs','operational_actions','operational_findings','operational_runs','work_package_notifications','work_package_monitors','user_tokens','time_audit','time_entries','user_rights','holidays','absence_files','absences','punches','user_time_settings'] as $table) {
+    foreach (['schedule_versions','followup_jobs','operational_actions','operational_findings','operational_runs','work_package_notifications','work_package_monitors','user_tokens','time_audit','time_entries','user_rights','holidays','absence_files','absences','punches','user_time_settings'] as $table) {
         $db->doQuery('DROP TABLE IF EXISTS `glpi_plugin_demandas_' . $table . '`');
     }
     $db->doQuery('DROP TABLE IF EXISTS `glpi_plugin_demandas_events`');
