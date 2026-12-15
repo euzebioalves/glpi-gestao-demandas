@@ -22,7 +22,19 @@ final class WorkSchedule
     public static function rows(int $userId): array
     {
         global $DB;
-        return array_values(iterator_to_array($DB->request(['FROM'=>'glpi_plugin_demandas_schedule_versions','WHERE'=>['users_id'=>$userId],'ORDER'=>'effective_from ASC'])));
+        $rows=array_values(iterator_to_array($DB->request(['FROM'=>'glpi_plugin_demandas_schedule_versions','WHERE'=>['users_id'=>$userId],'ORDER'=>'effective_from ASC'])));
+        foreach($rows as $i=>&$row){
+            if(empty($row['period_initialized']))$row['effective_to']=isset($rows[$i+1])?date('Y-m-d',strtotime($rows[$i+1]['effective_from'].' -1 day')):null;
+            $row['is_enabled']=(int)($row['is_enabled']??1);$row['is_removed']=(int)($row['is_removed']??0);$row['confirmed_from']=$row['confirmed_from']??null;
+        }unset($row);
+        return $rows;
+    }
+
+    public static function migratePeriods():void
+    {
+        global $DB;
+        $users=[];foreach($DB->request(['SELECT'=>'users_id','FROM'=>'glpi_plugin_demandas_schedule_versions','WHERE'=>['period_initialized'=>0]])as$row)$users[(int)$row['users_id']]=true;
+        foreach(array_keys($users)as$userId)foreach(self::rows($userId)as$row)if(empty($row['period_initialized']))OperationGuard::write($DB->update('glpi_plugin_demandas_schedule_versions',['effective_to'=>$row['effective_to'],'period_initialized'=>1],['id'=>(int)$row['id'],'period_initialized'=>0]));
     }
 
     public static function seed(int $userId, array $settings): void
@@ -33,14 +45,14 @@ final class WorkSchedule
             'users_id'=>$userId,'effective_from'=>self::BASELINE,
             'settings_json'=>json_encode(self::snapshot($settings), JSON_THROW_ON_ERROR),
             'reason'=>'Configuração anterior preservada na implantação das vigências.',
-            'created_by'=>0,'date_creation'=>date('Y-m-d H:i:s'),
+            'created_by'=>0,'date_creation'=>date('Y-m-d H:i:s'),'period_initialized'=>1,
         ]));
     }
 
     public static function resolve(array $rows, string $date, array $fallback): array
     {
-        foreach ($rows as $row) {
-            if ($row['effective_from'] > $date) break;
+        $row=self::at($rows,$date);
+        if ($row) {
             $fallback = array_replace($fallback, json_decode($row['settings_json'], true, 512, JSON_THROW_ON_ERROR));
             $fallback['schedule_from'] = $row['effective_from'];
             $fallback['schedule_id'] = (int)$row['id'];
@@ -51,76 +63,53 @@ final class WorkSchedule
 
     public static function blocked(array $rows, string $date): bool
     {
-        if ($date < self::TRANSITION) return false;
-        foreach ($rows as $row) {
-            if ($row['effective_from'] >= self::TRANSITION && $row['effective_from'] <= $date) return false;
+        if(!$rows&&$date<self::TRANSITION)return false;
+        $row=self::at($rows,$date);if(!$row)return true;
+        return $date>=self::TRANSITION&&$row['effective_from']<self::TRANSITION&&(!$row['confirmed_from']||$row['confirmed_from']>$date);
+    }
+
+    public static function at(array $rows,string $date):?array
+    {
+        $found=null;
+        foreach($rows as$i=>$row){
+            if($row['effective_from']>$date)break;
+            $end=array_key_exists('effective_to',$row)?$row['effective_to']:(isset($rows[$i+1])?date('Y-m-d',strtotime($rows[$i+1]['effective_from'].' -1 day')):null);
+            if(!empty($row['is_removed'])||(isset($row['is_enabled'])&&!$row['is_enabled'])||($end!==null&&$date>$end))continue;
+            $row['effective_to']=$end;$found=$row;
         }
-        return true;
+        return $found;
     }
 
     public static function active(array $rows, string $date): ?array
     {
-        $active = null;
-        foreach ($rows as $i=>$row) {
-            if ($row['effective_from'] > $date) break;
-            $row['effective_until'] = $rows[$i+1]['effective_from'] ?? null; // Exclusive.
-            $active = $row;
-        }
+        $active=self::at($rows,$date);
+        if($active)$active['effective_until']=$active['effective_to']?date('Y-m-d',strtotime($active['effective_to'].' +1 day')):null;
         return $active;
     }
 
     public static function revision(array $row): string
     {
-        return hash('sha256', json_encode([$row['id'],$row['effective_from'],$row['settings_json'],$row['reason']], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$row['id'],$row['effective_from'],$row['settings_json'],$row['reason'],$row['effective_to']??null,$row['is_enabled']??1,$row['is_removed']??0,$row['confirmed_from']??null], JSON_THROW_ON_ERROR));
     }
 
     /** Caller holds the attendance lock and transaction, and records before/after audit. */
     public static function editActive(int $userId, int $id, string $revision, string $from, array $settings, string $reason): array
     {
-        global $DB;
         $row = self::active(self::rows($userId),date('Y-m-d'));
         if (!$row || (int)$row['id'] !== $id || !hash_equals(self::revision($row),$revision)) {
             throw new RuntimeException('A vigência ativa mudou. Atualize a página antes de editar.');
         }
-        $until = $row['effective_until'];
-        if ($from < max(self::TRANSITION,$row['effective_from']) || ($until !== null && $from >= $until)) {
+        if ($from < self::TRANSITION || ($row['effective_to'] !== null && $from > $row['effective_to'])) {
             throw new RuntimeException('A data da alteração deve pertencer ao período da vigência ativa, sem atingir a próxima vigência.');
         }
-        if ($reason === '' || mb_strlen($reason)>500) throw new RuntimeException('Informe o motivo da edição, com até 500 caracteres.');
-        foreach ([['punches','punch_at',' 00:00:00'],['absences','absence_date','']] as [$table,$field,$suffix]) {
-            $where=['users_id'=>$userId,[$field=>['>=',$from.$suffix]]];
-            if ($until !== null) $where[]=[$field=>['<',$until.$suffix]];
-            if (count($DB->request(['SELECT'=>'id','FROM'=>'glpi_plugin_demandas_'.$table,'WHERE'=>$where,'LIMIT'=>1]))) {
-                throw new RuntimeException('Existem marcações ou ausências no período afetado. Informe uma data de alteração posterior aos registros para preservar os saldos.');
-            }
-        }
-        $data=['settings_json'=>json_encode(self::snapshot($settings),JSON_THROW_ON_ERROR),'reason'=>$reason];
-        if ($from === $row['effective_from'] && $from !== self::BASELINE) {
-            OperationGuard::write($DB->update('glpi_plugin_demandas_schedule_versions',$data,['id'=>$id,'users_id'=>$userId]));
-        } else {
-            OperationGuard::write($DB->insert('glpi_plugin_demandas_schedule_versions',$data+[
-                'users_id'=>$userId,'effective_from'=>$from,'created_by'=>(int)Session::getLoginUserID(),'date_creation'=>date('Y-m-d H:i:s'),
-            ]));
-        }
-        return $row;
+        return WorkScheduleManager::change($userId,$from>$row['effective_from']?'split':'edit',$id,$revision,['effective_from'=>$from,'schedule_reason'=>$reason,'snapshot'=>$settings]);
     }
 
-    public static function append(int $userId, string $from, array $settings, string $reason): void
+    public static function append(int $userId, string $from, array $settings, string $reason): array
     {
-        global $DB;
-        $rows = self::rows($userId);
-        $last = end($rows);
+        $rows = array_values(array_filter(self::rows($userId),static fn($r)=>!$r['is_removed']));
+        $last=end($rows);
         if ($last && $from <= $last['effective_from']) throw new RuntimeException('A nova vigência deve começar depois da última cadastrada. As jornadas anteriores são preservadas.');
-        // No silent recalculation of any existing facts, including future-dated ones.
-        foreach ([['punches','punch_at',$from.' 00:00:00'],['absences','absence_date',$from]] as [$table,$field,$value]) {
-            if (count($DB->request(['SELECT'=>'id','FROM'=>'glpi_plugin_demandas_'.$table,'WHERE'=>['users_id'=>$userId,$field=>['>=',$value]],'LIMIT'=>1]))) {
-                throw new RuntimeException('Existem marcações ou ausências a partir desta data. Escolha uma vigência posterior aos registros para preservar os saldos históricos.');
-            }
-        }
-        if ($reason === '' || mb_strlen($reason) > 500) throw new RuntimeException('Informe o motivo da nova jornada, com até 500 caracteres.');
-        OperationGuard::write($DB->insert('glpi_plugin_demandas_schedule_versions',[
-            'users_id'=>$userId,'effective_from'=>$from,'settings_json'=>json_encode(self::snapshot($settings), JSON_THROW_ON_ERROR),
-            'created_by'=>(int)Session::getLoginUserID(),'reason'=>$reason,'date_creation'=>date('Y-m-d H:i:s'),
-        ]));
+        return WorkScheduleManager::change($userId,'create',0,'',['effective_from'=>$from,'schedule_reason'=>$reason,'snapshot'=>$settings]);
     }
 }

@@ -97,6 +97,27 @@ final class TimeManagementService
         return WorkSchedule::blocked($this->scheduleHistory($userId), $date);
     }
 
+    public function canDeletePunches(int $userId,string $date):bool
+    {
+        if(!TimeAccess::canSettings($userId))return false;
+        $rows=$this->scheduleHistory($userId);$active=WorkSchedule::active($rows,date('Y-m-d'));$day=WorkSchedule::at($rows,$date);
+        return $active&&$day&&(int)$active['id']===(int)$day['id'];
+    }
+
+    public function manageSchedule(int $userId,string $action,int $id,string $revision,array $input):void
+    {
+        TimeAccess::checkSettings($userId);
+        if(!in_array($action,['edit','activate','deactivate','remove'],true))throw new RuntimeException('Operação de vigência inválida.');
+        unset($input['snapshot']);
+        OperationGuard::run('attendance:'.$userId,function()use($userId,$action,$id,$revision,$input){
+            unset($this->settingsCache[$userId],$this->scheduleCache[$userId]);
+            try{OperationGuard::transaction(function()use($userId,$action,$id,$revision,$input){
+                $change=WorkScheduleManager::change($userId,$action,$id,$revision,$input);
+                $this->audit('schedule.manage',$userId,$change+['reason'=>trim((string)($input['schedule_reason']??''))]);
+            });}finally{unset($this->settingsCache[$userId],$this->scheduleCache[$userId]);}
+        });
+    }
+
     private function assertPointSchedule(int $userId, string $date): void
     {
         if ($this->pointBlocked($userId, $date)) throw new RuntimeException(WorkSchedule::BLOCK_MESSAGE);
@@ -106,6 +127,7 @@ final class TimeManagementService
     {
         TimeAccess::checkSettings($userId);
         OperationGuard::run('attendance:'.$userId, function () use ($userId,$input) {
+            unset($this->settingsCache[$userId],$this->scheduleCache[$userId]);
             try { OperationGuard::transaction(fn() => $this->saveSettingsUnlocked($userId,$input)); }
             finally { unset($this->settingsCache[$userId],$this->scheduleCache[$userId]); }
         });
@@ -156,11 +178,11 @@ final class TimeManagementService
             if (count(json_decode($data['working_days_json'],true)) === 0) throw new RuntimeException('Selecione ao menos um dia de trabalho.');
             if ($this->minutesBetween($start,$end) <= (int)$data['lunch_minutes']) throw new RuntimeException('O intervalo deve ser menor que o período entre entrada e saída.');
             if($action==='edit_active'){
-                $before=WorkSchedule::editActive($userId,(int)($input['schedule_id']??0),(string)($input['schedule_revision']??''),$from,$schedule,trim((string)($input['schedule_reason']??'')));
-                $this->audit('schedule.edit',$userId,['effective_from'=>$from,'before'=>$before,'after'=>$schedule,'reason'=>trim((string)$input['schedule_reason'])]);
+                $change=WorkSchedule::editActive($userId,(int)($input['schedule_id']??0),(string)($input['schedule_revision']??''),$from,$schedule,trim((string)($input['schedule_reason']??'')));
+                $this->audit('schedule.edit',$userId,['effective_from'=>$from,'before'=>$change['selected_before'],'after'=>$schedule,'timeline_before'=>$change['before'],'timeline_after'=>$change['after'],'reason'=>trim((string)$input['schedule_reason'])]);
             }else{
-                WorkSchedule::append($userId,$from,$schedule,trim((string)($input['schedule_reason']??'')));
-                $this->audit('schedule.create',$userId,['effective_from'=>$from,'settings'=>$schedule]);
+                $change=WorkSchedule::append($userId,$from,$schedule,trim((string)($input['schedule_reason']??'')));
+                $this->audit('schedule.create',$userId,['effective_from'=>$from,'settings'=>$schedule,'timeline_before'=>$change['before'],'timeline_after'=>$change['after']]);
             }
         } elseif ($schedule != $currentSchedule) {
             throw new RuntimeException('Para alterar a jornada, informe o início da vigência e o motivo.');
@@ -209,6 +231,7 @@ final class TimeManagementService
             else{$data+=['users_id'=>$userId,'source'=>'manual','created_by'=>(int)Session::getLoginUserID(),'date_creation'=>date('Y-m-d H:i:s')];$this->write('insert','glpi_plugin_demandas_punches',$data);}
             $saved++;
         }
+        if(array_diff_key($existing,$kept)&&!$this->canDeletePunches($userId,$date))throw new RuntimeException('Para excluir marcações, a jornada desta data deve ser a vigência ativa hoje. Ajuste ou reative a jornada em Gerenciar vigências, preservando os saldos históricos.');
         foreach($existing as $id=>$row)if(!isset($kept[$id]))$this->write('delete','glpi_plugin_demandas_punches',['id'=>$id,'users_id'=>$userId]);
         $after=array_values(iterator_to_array($this->db->request(['FROM'=>'glpi_plugin_demandas_punches','WHERE'=>['users_id'=>$userId,['punch_at'=>['>=',$date.' 00:00:00']],['punch_at'=>['<=',$date.' 23:59:59']]],'ORDER'=>'punch_at ASC'])));
         $this->audit('punches.sync',$userId,['date'=>$date,'count'=>$saved,'before'=>array_values($existing),'after'=>$after]);return $saved;

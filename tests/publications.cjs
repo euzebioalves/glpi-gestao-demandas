@@ -85,6 +85,7 @@ function fixture(input, legacy = false) {
         await modal.locator('[data-bs-dismiss="modal"]').first().click();
         await page.goto(ticketUrl);
         await page.locator('.demandas-publications-open').waitFor();
+        await page.locator('.demandas-history > summary').click();
         assert((await page.locator('body').innerText()).includes('Consulta de TASKs e versões'));
         assert((await page.locator('body').innerText()).includes('Homologação: v1.112.0-beta.198'));
         const notLinked = await context.request.get(endpoint + '?ticket=' + seed.ticket + '&wp=93004');

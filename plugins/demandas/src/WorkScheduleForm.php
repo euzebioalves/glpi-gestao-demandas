@@ -11,7 +11,7 @@ final class WorkScheduleForm
         echo "<div class='col-12 alert alert-info'>Controle auxiliar. Para mudar a jornada, informe a vigência e o motivo. A carga semanal resulta de (saída − entrada − intervalo) × dias selecionados. É possível cadastrar 40h, 42h, 44h ou outra carga acordada. Confirme o enquadramento com o responsável pelo ponto.</div>";
         $id=(int)($settings['schedule_id']??0);
         echo "<input type='hidden' name='schedule_id' value='{$id}'><input type='hidden' name='schedule_revision' value='".self::h((string)($settings['schedule_revision']??''))."'>";
-        echo "<div class='col-12'><label class='form-label'>Operação na jornada</label><select class='form-select' name='schedule_action'><option value='new'>Cadastrar nova vigência / salvar demais dados</option><option value='edit_active'".($id===0?' disabled':'').">Editar vigência ativa</option></select><div class='form-hint'>Ao editar, informe abaixo a data de aplicação e o motivo. Se houver ponto ou ausência no período afetado, escolha uma data posterior aos registros. A parte anterior e as vigências futuras são preservadas.</div></div>";
+        echo "<div class='col-12'><label class='form-label'>Operação na jornada</label><select class='form-select' name='schedule_action'><option value='new'>Cadastrar nova vigência / salvar demais dados</option><option value='edit_active'".($id===0?' disabled':'').">Editar vigência ativa</option></select><div class='form-hint'>Para corrigir a jornada ativa, informe a data de aplicação e o motivo. Para editar a anterior, ativar, desativar, remover ou ajustar o término, use Gerenciar vigências. Alterações que afetariam dias registrados são bloqueadas para preservar os saldos.</div></div>";
         echo <<<'CSS'
 <style>
 .schedule-effective-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-areas:"date-label reason-label" "date reason" "hint .";gap:.5rem 1rem;align-items:start}
@@ -55,16 +55,17 @@ JS;
     {
         $active=WorkSchedule::active($rows,date('Y-m-d'));
         $load=self::load($settings);
-        $title=$active?'Jornada ativa salva':'Jornada padrão — cadastre uma vigência';
+        $title=$active?'Jornada ativa salva':'Nenhuma vigência ativa hoje — valores de referência';
         $start=$active&&$active['effective_from']!==WorkSchedule::BASELINE?date('d/m/Y',strtotime($active['effective_from'])):'início original não registrado';
         $end=$active&&$active['effective_until']?date('d/m/Y',strtotime($active['effective_until'].' -1 day')):'sem término definido';
-        echo "<div class='card mb-3 schedule-active-summary'><div class='card-body'><h3 class='h4'>{$title} — ".self::duration($load['weekly'])." por semana</h3><p class='mb-1'>".self::h(substr($settings['work_start'],0,5).' às '.substr($settings['work_end'],0,5))." · intervalo: ".(int)$settings['lunch_minutes']." min · ".self::duration($load['daily'])." de trabalho por dia · ".self::h($load['days']).".</p><p class='mb-0 text-muted'>Início: ".self::h($start)." · Fim: ".self::h($end).". Alterações no formulário abaixo são apenas uma prévia até salvar. Para editar, escolha Editar vigência ativa e informe a data de aplicação e o motivo.</p></div></div>";
+        $message=$active?'Início: '.$start.' · Fim: '.$end.'. Alterações nos formulários só valem após salvar. Confira as datas e informe o motivo do ajuste.':'Não há período habilitado cobrindo hoje. Os horários acima são apenas referência. Ajuste as datas ou reative uma jornada em Gerenciar vigências antes de lançar novos registros.';
+        echo "<div class='card mb-3 schedule-active-summary'><div class='card-body'><h3 class='h4'>{$title} — ".self::duration($load['weekly'])." por semana</h3><p class='mb-1'>".self::h(substr($settings['work_start'],0,5).' às '.substr($settings['work_end'],0,5))." · intervalo: ".(int)$settings['lunch_minutes']." min · ".self::duration($load['daily'])." de trabalho por dia · ".self::h($load['days']).".</p><p class='mb-0 text-muted'>".self::h($message)."</p></div></div>";
     }
 
     public static function history(array $rows): void
     {
         global $DB;
-        $ids=array_values(array_unique(array_filter(array_map(static fn($r)=>(int)$r['created_by'],$rows))));
+        $ids=[];foreach($rows as$row)foreach(['created_by','updated_by']as$field)if(!empty($row[$field]))$ids[]=(int)$row[$field];$ids=array_values(array_unique($ids));
         $names=[];
         if($ids)foreach($DB->request(['SELECT'=>['id','name','firstname','realname'],'FROM'=>'glpi_users','WHERE'=>['id'=>$ids]])as$user){
             $names[(int)$user['id']]=trim($user['firstname'].' '.$user['realname'])?:$user['name'];
@@ -75,13 +76,14 @@ JS;
             $s=json_decode($row['settings_json'],true,512,JSON_THROW_ON_ERROR);
             $legacy=$row['effective_from']===WorkSchedule::BASELINE;
             $from=$legacy?'Não registrado (configuração anterior)':date('d/m/Y',strtotime($row['effective_from']));
-            $to=isset($rows[$i+1])?date('d/m/Y',strtotime($rows[$i+1]['effective_from'].' -1 day')):'Sem término definido';
+            $to=!empty($row['effective_to'])?date('d/m/Y',strtotime($row['effective_to'])):'Sem término definido';
             $isActive=$active&&(int)$active['id']===(int)$row['id'];
-            $status=$isActive?'Ativa':($row['effective_from']>date('Y-m-d')?'Programada':'Inativa');
+            $status=!empty($row['is_removed'])?'Removida':(isset($row['is_enabled'])&&!$row['is_enabled']?'Desativada':($isActive?'Ativa':($row['effective_from']>date('Y-m-d')?'Programada':'Inativa')));
             $color=$isActive?'green':($status==='Programada'?'blue':'secondary');
             $load=self::load($s);
             $author=(int)$row['created_by']===0?'Migração automática — autor original não registrado':($names[(int)$row['created_by']]??'Usuário não disponível (ID '.(int)$row['created_by'].')');
-            echo "<tr><td><span class='badge bg-{$color}-lt'>{$status}</span>".($isActive&&$legacy?"<div class='small text-warning'>Nova vigência obrigatória</div>":'').'</td><td>'.self::h($from).'</td><td>'.self::h($to).'</td><td>'.self::h(substr($s['work_start'],0,5).' às '.substr($s['work_end'],0,5)).'</td><td>'.(int)$s['lunch_minutes'].' min</td><td>'.self::h($load['days']).' / '.self::duration($load['weekly']).'</td><td>'.self::h($row['reason']).'<br><small>'.self::h($author).' · '.self::h((string)$row['date_creation']).'</small></td></tr>';
+            $last=!empty($row['updated_by'])?'<br><small>'.self::h('Última alteração: '.($names[(int)$row['updated_by']]??'Usuário não disponível').' · '.(string)$row['date_mod']).'</small>':'';
+            echo "<tr><td><span class='badge bg-{$color}-lt'>{$status}</span>".($isActive&&$legacy&&WorkSchedule::blocked($rows,date('Y-m-d'))?"<div class='small text-warning'>Nova vigência obrigatória</div>":'').'</td><td>'.self::h($from).'</td><td>'.self::h($to).'</td><td>'.self::h(substr($s['work_start'],0,5).' às '.substr($s['work_end'],0,5)).'</td><td>'.(int)$s['lunch_minutes'].' min</td><td>'.self::h($load['days']).' / '.self::duration($load['weekly']).'</td><td>'.self::h($row['reason']).'<br><small>'.self::h($author).' · '.self::h((string)$row['date_creation']).'</small>'.$last.'</td></tr>';
         }
         echo '</tbody></table></div></details>';
     }

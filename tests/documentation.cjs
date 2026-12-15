@@ -12,7 +12,7 @@ const base = 'http://127.0.0.1:8386', endpoint = '/plugins/demandas/front/work-p
 (async () => {
     const password = randomBytes(24).toString('hex');
     fixture({mode:'seed', password}, true); const seed = fixture({mode:'seed'}); fixture({mode:'failure'});
-    const browser = await chromium.launch({channel:'msedge', headless:true});
+    const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL || 'msedge', headless:true});
     try {
         const context = await browser.newContext({viewport:{width:1366,height:900}});
         const page = await context.newPage(); const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error('Browser:',error.message);});
@@ -46,20 +46,39 @@ const base = 'http://127.0.0.1:8386', endpoint = '/plugins/demandas/front/work-p
         const markdown = await page.locator('.doc-markdown').inputValue();
         assert(!markdown.includes('<?xml'));
         assert.match(markdown,/```javascript/);assert.match(markdown,/const x = `a`/);assert.match(markdown,/width:120px/);assert.match(markdown,/<table>/);assert(!markdown.includes('DEMANDASPRESERVE'));assert(!markdown.includes('draft='));
+        const authored = markdown + '\n\n## Texto escrito no Markdown\n\n' + 'Documentação longa com acentuação e **destaque**. '.repeat(150);
+        await page.locator('.doc-markdown').fill(authored);
         await page.getByRole('button',{name:'Editor visual',exact:true}).click();
+        await page.locator('.doc-markdown').waitFor({state:'hidden'});
+        assert.match(await page.evaluate(()=>tinymce.activeEditor.getBody().textContent),/Texto escrito no Markdown/,'Markdown newly typed must appear in visual editor');
+        for(let round=0;round<3;round++){
+            await page.getByRole('button',{name:'Editar Markdown',exact:true}).click();await page.locator('.doc-markdown').waitFor({state:'visible'});
+            assert.equal(await page.locator('.doc-markdown').inputValue(),authored,'Untouched visual preview preserves exact Markdown');
+            await page.getByRole('button',{name:'Editor visual',exact:true}).click();await page.locator('.doc-markdown').waitFor({state:'hidden'});
+        }
+        await page.evaluate(()=>tinymce.activeEditor.insertContent('<p>Complemento visual preservado</p>'));
+        await page.getByRole('button',{name:'Editar Markdown',exact:true}).click();await page.locator('.doc-markdown').waitFor({state:'visible'});
+        const changed=await page.locator('.doc-markdown').inputValue();assert.match(changed,/Texto escrito no Markdown/);assert.match(changed,/Complemento visual preservado/);
+        await page.route('**/front/work-package-documentation.php',async route=>{
+            if(/name="action"\r\n\r\nto_html/.test(route.request().postData()||'')){await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Conversão indisponível no teste'})});await page.unroute('**/front/work-package-documentation.php');}else await route.continue();
+        });
+        await page.getByRole('button',{name:'Editor visual',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.doc-status').textContent.includes('Conversão indisponível'));
+        assert.equal(await page.locator('.doc-markdown').inputValue(),changed);assert(await page.locator('.doc-markdown').isVisible());
+        await page.getByRole('button',{name:'Editor visual',exact:true}).click();await page.locator('.doc-markdown').waitFor({state:'hidden'});
         await page.waitForFunction(()=>tinymce.activeEditor.getBody().textContent.includes('const x'));
         for (const width of [1366,390]) {
             await page.setViewportSize({width,height:800});
             await page.screenshot({path:path.join(os.tmpdir(),'documentation-'+width+'.png'),fullPage:true});
         }
         await Promise.all([page.waitForURL('**/front/ticket.form.php?**'),page.getByRole('button',{name:'Salvar documentação',exact:true}).click()]);
-        let state=fixture({mode:'api-state'});assert.match(state.wps[seed.wp].description.raw,/```javascript/);assert.equal(state.wps[seed.wp]._links.attachments.length,2);
+        let state=fixture({mode:'api-state'});assert.match(state.wps[seed.wp].description.raw,/```javascript/);assert.match(state.wps[seed.wp].description.raw,/Texto escrito no Markdown/);assert.match(state.wps[seed.wp].description.raw,/Complemento visual preservado/);assert.equal(state.wps[seed.wp]._links.attachments.length,2);
         console.log('PASS: edição, Markdown, código, imagem e anexos.');
         // Create another WP with documentation and a relation; failed relation can be retried without another create.
         await page.setViewportSize({width:1366,height:900});
         await page.goto(base+'/front/ticket.form.php?id='+seed.ticket+'&forcetab=GlpiPlugin%5CDemandas%5CTicketDemand%241');
         await page.getByRole('tab',{name:'Evolução da Demanda',exact:true}).click();
         await page.locator('[data-bs-target="#demandas-create-additional-wp"]').waitFor();
+        assert.equal(await page.locator('.demandas-evolution table').first().locator('thead th').count(),5);
         await page.screenshot({path:path.join(os.tmpdir(),'documentation-ticket.png'),fullPage:true});
         await page.locator('[data-bs-target="#demandas-create-additional-wp"]').click();
         const modal=page.locator('#demandas-create-additional-wp');
@@ -86,6 +105,11 @@ const base = 'http://127.0.0.1:8386', endpoint = '/plugins/demandas/front/work-p
         await modal.locator('.doc-template').click();
         await page.waitForFunction(()=>document.querySelector('#demandas-create-additional-wp .doc-status')?.textContent.includes('Template carregado'));
         assert.equal(await modal.locator('.doc-workspace').isVisible(),true);
+        await page.screenshot({path:'dist/documentation-create-1366.png',fullPage:false});
+        await modal.getByRole('button',{name:'Editar Markdown',exact:true}).click();await modal.locator('.doc-markdown').waitFor({state:'visible'});
+        await modal.locator('.doc-markdown').fill('## Criação em Markdown\n\nTexto novo no cadastro da WP.');
+        await modal.getByRole('button',{name:'Editor visual',exact:true}).click();await modal.locator('.doc-markdown').waitFor({state:'hidden'});
+        assert.match(await page.evaluate(()=>tinymce.activeEditor.getBody().textContent),/Texto novo no cadastro/);
         await page.evaluate(()=>tinymce.activeEditor.setContent('<p>Texto preservado ao trocar seleção</p>'));
         await modal.locator('[name=project_id]').selectOption('');
         assert.equal(await modal.locator('.doc-workspace').isVisible(),false);

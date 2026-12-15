@@ -226,7 +226,14 @@ function plugin_demandas_install(): bool
         `date_creation` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`), UNIQUE KEY `uniq_user_effective` (`users_id`,`effective_from`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-    // Snapshot only; never rewrite existing settings, punches, absences or balances.
+    foreach([
+        'effective_to'=>'date DEFAULT NULL','is_enabled'=>'tinyint NOT NULL DEFAULT 1',
+        'is_removed'=>'tinyint NOT NULL DEFAULT 0','confirmed_from'=>'date DEFAULT NULL',
+        'period_initialized'=>'tinyint NOT NULL DEFAULT 0','date_mod'=>'timestamp NULL DEFAULT NULL',
+        'updated_by'=>'int unsigned DEFAULT NULL',
+    ]as$column=>$definition)$db->doQuery('ALTER TABLE `glpi_plugin_demandas_schedule_versions` ADD COLUMN IF NOT EXISTS '.$db->quoteName($column).' '.$definition);
+    \GlpiPlugin\Demandas\WorkSchedule::migratePeriods();
+    // Materialize the formerly derived ends once; never rewrite existing facts/settings.
     foreach ($db->request(['FROM'=>'glpi_plugin_demandas_user_time_settings']) as $row) {
         \GlpiPlugin\Demandas\WorkSchedule::seed((int)$row['users_id'], $row);
     }
