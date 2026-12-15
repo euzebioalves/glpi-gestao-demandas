@@ -50,8 +50,9 @@
                     if (sample.textContent === code + '\n' && sample.lastChild?.nodeType === Node.TEXT_NODE) sample.lastChild.textContent = sample.lastChild.textContent.slice(0, -1);
                     sample.querySelectorAll('span').forEach(span => { const style = getComputedStyle(span); span.style.color = style.color; });
                     // Highlighting must never alter literal code or create a change in the undo history.
+                    const wasUnchanged = editor.getContent() === initialHtml;
                     if (sample.textContent === code) editor.undoManager.ignore(() => { node.innerHTML = '<code class="language-' + escape(language) + '">' + sample.innerHTML + '</code>'; });
-                    if (loaded && !dirty) initialHtml = editor.getContent();
+                    if (wasUnchanged) initialHtml = editor.getContent();
                     sample.remove();
                 }
             } catch (_) { /* Editing and language-tagged Markdown still work if highlighting cannot load. */ }
@@ -111,12 +112,15 @@
                     },
                     onClose: () => { const model = codeEditor?.getModel(); codeEditor?.dispose(); model?.dispose(); }
                 });
-                codeEditor = monaco.editor.create(document.getElementById('demandas-code-editor'), {value: current, language: selectedLanguage, automaticLayout: true, minimap: {enabled: false}, theme: document.documentElement.dataset.glpiThemeDark === '1' ? 'vs-dark' : 'vs', scrollBeyondLastLine: false});
+                // The bundled Monaco can reject its word-occurrence delay when
+                // this short-lived dialog closes. Syntax coloring is independent.
+                codeEditor = monaco.editor.create(document.getElementById('demandas-code-editor'), {value: current, language: selectedLanguage, automaticLayout: true, minimap: {enabled: false}, occurrencesHighlight: 'off', theme: document.documentElement.dataset.glpiThemeDark === '1' ? 'vs-dark' : 'vs', scrollBeyondLastLine: false});
                 codeEditor.focus();
             } catch (error) { report(error.message, true); }
         }
         function install(data) {
-            raw = data.raw || ''; markdown.value = raw; editor.setContent(data.html || ''); initialHtml = editor.getContent();
+            raw = data.raw || ''; markdown.value = raw; rich.value = data.html || ''; editor.show(); editor.setContent(rich.value); initialHtml = editor.getContent();
+            if (mode === 'markdown') editor.hide();
             (data.attachments || []).forEach(attachment); loaded = true; dirty = false;
             workspace.hidden = !ready();
         }
@@ -196,20 +200,39 @@
             markdown.addEventListener('input', () => { dirty = true; });
             section.querySelector('.doc-mode').addEventListener('click', async event => {
                 if (!loaded || busy) return;
-                event.currentTarget.disabled = true;
+                busy = true;
+                const button = event.currentTarget;
+                const buttons = [...form.querySelectorAll('button')], states = buttons.map(item => item.disabled);
+                buttons.forEach(item => { item.disabled = true; });
+                markdown.readOnly = true; editor.mode.set('readonly'); form.setAttribute('aria-busy', 'true');
                 try {
                     if (mode === 'visual') {
-                        await editor.uploadImages();
-                        markdown.value = editor.getContent() === initialHtml ? raw : (await api('to_markdown', {documentation: editor.getContent()})).raw;
+                        await editor.uploadImages(); await queue;
+                        const html = editor.getContent();
+                        const text = html === initialHtml ? raw : (await api('to_markdown', {documentation: html})).raw;
+                        if (typeof text !== 'string') throw new Error('A conversão falhou. Seu texto permanece no editor.');
+                        markdown.value = text;
                         editor.hide(); markdown.hidden = false; mode = 'markdown';
                     } else {
-                        const data = await api('to_html', {documentation: markdown.value});
-                        raw = markdown.value; editor.setContent(data.html); initialHtml = editor.getContent();
-                        markdown.hidden = true; editor.show(); mode = 'visual';
+                        const source = markdown.value;
+                        const data = await api('to_html', {documentation: source});
+                        if (typeof data.html !== 'string') throw new Error('A conversão falhou. Seu Markdown permanece no editor.');
+                        // TinyMCE.show() reloads its source textarea. Show first,
+                        // then install the new HTML so it cannot restore old text.
+                        rich.value = data.html;
+                        editor.show(); editor.setContent(data.html);
+                        raw = source; initialHtml = editor.getContent();
+                        markdown.hidden = true; mode = 'visual';
                     }
-                    event.target.textContent = mode === 'visual' ? 'Editar Markdown' : 'Editor visual';
+                    button.textContent = mode === 'visual' ? 'Editar Markdown' : 'Editor visual';
+                    section.querySelector('.doc-mode-label').textContent = mode === 'visual' ? 'Modo visual' : 'Modo Markdown';
+                    report('Modo ' + (mode === 'visual' ? 'visual' : 'Markdown') + '. Conteúdo preservado; alterações ainda não salvas no OpenProject.');
                 } catch (error) { report(error.message, true); }
-                finally { event.target.disabled = false; }
+                finally {
+                    busy = false; markdown.readOnly = false; editor.mode.set('design');
+                    buttons.forEach((item, i) => { item.disabled = states[i]; }); form.removeAttribute('aria-busy');
+                    if (mode === 'markdown') markdown.focus(); else editor.focus();
+                }
             });
         } catch (error) { report(error.message, true); }
     }

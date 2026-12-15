@@ -53,6 +53,7 @@ final class UserTimeProfile extends CommonDBTM
         if ($canSettings) {
             WorkScheduleForm::summary($settings,$service->scheduleHistory($userId));
             WorkScheduleForm::history($service->scheduleHistory($userId));
+            echo "<p><a class='btn btn-outline-secondary' href='/plugins/demandas/front/schedules.php?users_id={$userId}'>Gerenciar vigências</a></p>";
             echo "<div class='card mb-4'><div class='card-header'><h3 class='card-title'>Jornada e vínculo com o OpenProject</h3></div><div class='card-body'>";
             echo "<form method='post' action='/plugins/demandas/front/user-time-profile.form.php'><input type='hidden' name='_glpi_csrf_token' value='{$csrf}'><input type='hidden' name='users_id' value='{$userId}'><input type='hidden' name='save_settings' value='1'>";
             echo "<div class='row g-3'><div class='col-md-3'><label class='form-label'>Entrada</label><input class='form-control' type='time' name='work_start' value='" . self::h(substr((string)$settings['work_start'],0,5)) . "' required></div>";

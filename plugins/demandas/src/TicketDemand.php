@@ -173,7 +173,7 @@ final class TicketDemand extends CommonDBTM
         $links = self::findAllByTicket($ticket->getID());
         $showTechnical = Profile::has(Profile::VIEW_TECHNICAL);
 
-        echo "<div class='card m-3'><div class='card-header'><h3 class='card-title'>" . htmlspecialchars(self::getTypeName()) . "</h3></div><div class='card-body'>";
+        echo "<div class='card m-3 demandas-evolution'><div class='card-header'><h3 class='card-title'>" . htmlspecialchars(self::getTypeName()) . "</h3></div><div class='card-body'>";
         if ($showTechnical && Profile::has(Profile::CREATE_WORK_PACKAGE) && $ticket->can($ticket->getID(), UPDATE)) {
             echo "<p><a class='btn btn-outline-primary' href='/plugins/demandas/front/legacy-reconciliation.php?ticket_scope=all&amp;origin_ticket=" . (int) $ticket->getID() . "&amp;ticket=" . (int) $ticket->getID() . "'>Conciliar WP existente de Atividade DevOps</a></p>";
         }
@@ -192,6 +192,13 @@ final class TicketDemand extends CommonDBTM
             echo "<div class='alert alert-info'>A solicitação está em análise inicial.</div>";
         }
 
+        echo <<<'STYLE'
+<style>
+.demandas-evolution .demandas-step{border:1px solid var(--tblr-border-color,#8884);border-radius:.5rem;padding:1.25rem;margin-top:1rem;background:var(--tblr-bg-surface,transparent)}
+.demandas-step legend{float:none;width:auto;font-size:1rem;font-weight:600;margin-bottom:1rem}.demandas-evolution .table td{vertical-align:middle}.demandas-wp-meta{min-width:180px;max-width:300px;white-space:normal}.demandas-wp-actions{min-width:180px}.demandas-history>summary{padding:1rem;border:1px solid var(--tblr-border-color,#8884);border-radius:.5rem;font-weight:600}.demandas-documentation-form{align-items:start}.demandas-documentation-form>.demandas-documentation{width:100%;min-width:0}.demandas-create-footer{border-top:1px solid var(--tblr-border-color,#8884);padding-top:1rem}
+@media(max-width:575px){.demandas-evolution .demandas-step{padding:.75rem}.demandas-create-footer .btn{width:100%}}
+</style>
+STYLE;
         echo '</div></div>';
     }
 
@@ -243,8 +250,8 @@ final class TicketDemand extends CommonDBTM
             if ((Profile::has(Profile::CREATE_WORK_PACKAGE) || Profile::has(Profile::SYNC_WORK_PACKAGE)) && !Config::hasPersonalToken()) {
                 echo "<div class='alert alert-warning mt-3 mb-0'>Configure seu token pessoal do OpenProject para criar ou sincronizar Work Packages manualmente. <a href='/front/preference.php?forcetab=GlpiPlugin%5CDemandas%5COpenProjectPersonalToken%241'>Configurar meu acesso</a>.</div>";
             }
-            echo "<hr><h4>Work Packages vinculadas</h4><div class='table-responsive'><table class='table table-sm table-vcenter'>";
-            echo '<thead><tr><th>WP</th><th>Status</th><th>Atribuído para</th><th>Responsável</th><th>Data de abertura</th><th>Projeto</th><th>Prioridade</th><th>Cliente</th><th>Vinculado por</th><th>Publicações SGE</th><th>Detalhes</th><th>Documentação</th><th>Tempo</th></tr></thead><tbody>';
+            echo "<h4 class='mt-4 mb-3'><i class='ti ti-link me-2' aria-hidden='true'></i>Work Packages vinculadas</h4><div class='table-responsive'><table class='table table-sm table-vcenter'>";
+            echo '<thead><tr><th>WP / status</th><th>Projeto / cliente</th><th>Responsáveis</th><th>Informações</th><th>Ações</th></tr></thead><tbody>';
             foreach ($links as $linked) {
                 $wpId = (int) ($linked['openproject_work_package_id'] ?? 0);
                 $details = json_decode((string) ($linked['work_package_details_json'] ?? ''), true);
@@ -259,28 +266,20 @@ final class TicketDemand extends CommonDBTM
                 $status = (string) ($details['status'] ?? $linked['openproject_status'] ?? 'Não sincronizado');
                 $project = (string) ($details['project'] ?? $linked['openproject_project_name'] ?? '—');
                 echo '<tr>';
-                echo "<td><a href='{$url}' target='_blank' rel='noopener'>#{$wpId}</a></td>";
-                echo '<td>' . htmlspecialchars($status) . '</td>';
-                echo '<td>' . htmlspecialchars(self::displayValue($details['assignee'] ?? null)) . '</td>';
-                echo '<td>' . htmlspecialchars(self::displayValue($details['responsible'] ?? null)) . '</td>';
-                echo '<td class="text-nowrap">' . self::formatDateTime((string) ($details['created_at'] ?? $linked['date_creation'] ?? '')) . '</td>';
-                echo '<td>' . htmlspecialchars(self::displayValue($project)) . '</td>';
-                echo '<td>' . htmlspecialchars(self::displayValue($details['priority'] ?? null)) . '</td>';
-                echo '<td>' . htmlspecialchars(self::displayValue($details['customer'] ?? null)) . '</td>';
-                echo '<td>' . htmlspecialchars($linkActors[$wpId] ?? 'Não registrado') . '</td>';
+                echo "<td><a class='fw-bold' href='{$url}' target='_blank' rel='noopener'>#{$wpId}</a><div>" . htmlspecialchars($status) . '</div></td>';
+                echo '<td class="demandas-wp-meta">' . htmlspecialchars(self::displayValue($project)) . '<div class="text-muted small">' . htmlspecialchars(self::displayValue($details['customer'] ?? null)) . '</div></td>';
+                echo '<td class="demandas-wp-meta"><div>' . htmlspecialchars(self::displayValue($details['responsible'] ?? null)) . '<span class="text-muted small d-block">Responsável</span></div><div class="mt-2">' . htmlspecialchars(self::displayValue($details['assignee'] ?? null)) . '<span class="text-muted small d-block">Atribuído para</span></div></td>';
                 $report = json_decode((string) ($linked['release_details_json'] ?? ''), true);
-                echo '<td data-publications-summary="' . $wpId . '">' . self::publicationSummary(is_array($report) ? $report : []) . '</td>';
-                echo '<td><button type="button" class="btn btn-sm btn-outline-primary demandas-publications-open" data-bs-toggle="modal" data-bs-target="#demandas-publications-modal" data-ticket="' . $ticket->getID() . '" data-wp="' . $wpId . '">TASKs e versões</button></td>';
+                echo '<td class="demandas-wp-meta"><div class="text-muted small mb-1">Publicações SGE</div><div data-publications-summary="' . $wpId . '">' . self::publicationSummary(is_array($report) ? $report : []) . '</div><details class="mt-2"><summary>Outros dados do vínculo</summary><dl class="small mt-2 mb-0"><dt>Abertura</dt><dd>' . self::formatDateTime((string) ($details['created_at'] ?? $linked['date_creation'] ?? '')) . '</dd><dt>Prioridade</dt><dd>' . htmlspecialchars(self::displayValue($details['priority'] ?? null)) . '</dd><dt>Vinculado por</dt><dd>' . htmlspecialchars($linkActors[$wpId] ?? 'Não registrado') . '</dd></dl></details></td>';
+                echo '<td><div class="d-flex flex-wrap gap-2 demandas-wp-actions"><button type="button" class="btn btn-sm btn-outline-secondary demandas-publications-open" data-bs-toggle="modal" data-bs-target="#demandas-publications-modal" data-ticket="' . $ticket->getID() . '" data-wp="' . $wpId . '">TASKs e versões</button>';
                 if (Profile::has(Profile::CREATE_WORK_PACKAGE) && $ticket->can($ticket->getID(), UPDATE)) {
-                    echo '<td><a class="btn btn-sm btn-outline-primary" href="/plugins/demandas/front/work-package-documentation.php?ticket=' . $ticket->getID() . '&amp;wp=' . $wpId . '">Documentar</a></td>';
-                } else echo '<td>—</td>';
+                    echo '<a class="btn btn-sm btn-primary" href="/plugins/demandas/front/work-package-documentation.php?ticket=' . $ticket->getID() . '&amp;wp=' . $wpId . '"><i class="ti ti-edit me-1" aria-hidden="true"></i>Documentar</a>';
+                }
                 if (AccessPolicy::has(Profile::LOG_OWN_TIME)) {
                     $entryUrl = '/plugins/demandas/front/time-entry.php?link=' . $ticket->getID() . ':' . $wpId . '&date=' . date('Y-m-d');
-                    echo "<td><a class='btn btn-sm btn-outline-primary text-nowrap' href='" . htmlspecialchars($entryUrl, ENT_QUOTES) . "'><i class='ti ti-clock-plus me-1'></i>Lançar</a></td>";
-                } else {
-                    echo '<td>—</td>';
+                    echo "<a class='btn btn-sm btn-outline-primary text-nowrap' href='" . htmlspecialchars($entryUrl, ENT_QUOTES) . "'><i class='ti ti-clock-plus me-1'></i>Lançar</a>";
                 }
-                echo '</tr>';
+                echo '</div></td></tr>';
             }
             echo '</tbody></table></div>';
             self::showPublicationsModal($ticket);
@@ -327,7 +326,7 @@ final class TicketDemand extends CommonDBTM
             return;
         }
 
-        echo "<hr><h4>Histórico da integração</h4><div class='table-responsive'><table class='table table-sm table-vcenter'>";
+        echo "<details class='demandas-history mt-4'><summary><i class='ti ti-history me-2' aria-hidden='true'></i>Histórico da integração <span class='badge bg-secondary-lt ms-2'>".count($events)." eventos recentes</span></summary><div class='table-responsive mt-2'><table class='table table-sm table-vcenter'>";
         echo '<thead><tr><th>Data e hora</th><th>WP</th><th>Origem</th><th>Usuário GLPI</th><th>Status da WP</th><th>Publicações SGE</th><th>' . htmlspecialchars(Config::label('public_phase')) . '</th><th class="text-center">Resultado</th><th>Detalhes</th></tr></thead><tbody>';
         foreach ($events as $event) {
             $success = (int) $event['is_success'] === 1;
@@ -353,7 +352,7 @@ final class TicketDemand extends CommonDBTM
             echo "<td><button class='btn btn-sm btn-outline-primary' type='button' data-bs-toggle='modal' data-bs-target='#{$modalId}'><i class='ti ti-list-details me-1'></i>Visualizar</button></td>";
             echo '</tr>';
         }
-        echo '</tbody></table></div>';
+        echo '</tbody></table></div></details>';
         foreach ($events as $event) {
             $details = json_decode((string) ($event['details_json'] ?? ''), true);
             if (!is_array($details) || $details === []) {
@@ -482,7 +481,7 @@ final class TicketDemand extends CommonDBTM
         echo "<form id='demandas-create-wp-form' method='post' action='/plugins/demandas/front/work-package-documentation.php' class='row g-3 align-items-end demandas-documentation-form'>";
         echo "<input type='hidden' name='_glpi_csrf_token' value='" . Session::getNewCSRFToken() . "'>";
         echo "<input type='hidden' name='tickets_id' value='" . $ticket->getID() . "'>";
-        echo "<div class='col-12'><label class='form-label' for='demandas-wp-subject'>Título da Work Package <span class='text-danger'>*</span></label>";
+        echo "<fieldset class='col-12 demandas-step'><legend>1. Identificação da Work Package</legend><div class='row g-3'><div class='col-12'><label class='form-label' for='demandas-wp-subject'>Título da Work Package <span class='text-danger'>*</span></label>";
         echo "<input class='form-control' id='demandas-wp-subject' name='wp_subject' required maxlength='255' aria-describedby='demandas-wp-subject-help' value='" . htmlspecialchars(WorkPackageTitle::suggested($ticket), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "'>";
         echo "<div class='form-hint' id='demandas-wp-subject-help'>Sugestão baseada no chamado. Edite o título que será enviado ao OpenProject (até 255 caracteres). O título do chamado não será alterado.</div></div>";
         if ($hasLinkedWorkPackages) {
@@ -499,7 +498,7 @@ final class TicketDemand extends CommonDBTM
         }
         echo "</select></div>";
         echo "<div class='col-md-6'><label class='form-label'>Tipo da Work Package</label><select class='form-select' id='demandas-type-id' name='type_id' required disabled><option value=''>Selecione primeiro o projeto</option></select></div>";
-        echo "<div class='col-12'><div class='row g-3' id='demandas-creation-fields'></div></div>";
+        echo "</div></fieldset><fieldset class='col-12 demandas-step'><legend>2. Responsáveis e configurações</legend><div class='row g-3'><div class='col-12'><div class='row g-3' id='demandas-creation-fields'></div></div>";
         if ($hasLinkedWorkPackages) {
             echo '<div class="col-md-6"><label class="form-label">Relacionar a nova WP com uma WP anterior (opcional)</label><select class="form-select" name="relation_target"><option value="">Não relacionar</option>';
             foreach (self::findAllByTicket($ticket->getID()) as $linked) {
@@ -510,8 +509,9 @@ final class TicketDemand extends CommonDBTM
             foreach (WorkPackageDocumentation::RELATIONS as $type => $label) echo '<option value="' . $type . '">' . $label . '</option>';
             echo '</select></div><label class="form-check col-12"><input type="checkbox" class="form-check-input" name="confirm_relation" value="1"><span class="form-check-label">Confirmo a criação dessa relação no OpenProject, preservando ambas as WPs.</span></label>';
         }
+        echo '</div></fieldset>';
         WorkPackageDocumentationForm::render($ticket->getID());
-        echo "<div class='col-12 text-end'><button class='btn btn-primary' id='demandas-create-button' type='submit' name='create' value='1' disabled><i class='ti ti-brand-openproject me-1'></i>Criar Work Package</button></div></form>";
+        echo "<div class='col-12 text-end demandas-create-footer'><button class='btn btn-primary' id='demandas-create-button' type='submit' name='create' value='1' disabled><i class='ti ti-brand-openproject me-1'></i>Criar Work Package</button></div></form>";
         echo <<<'HTML'
 <script>
 (() => {

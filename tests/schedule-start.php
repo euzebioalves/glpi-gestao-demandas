@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+if(getenv('GLPI_DB_HOST')!=='demandas-test-021-db')throw new RuntimeException('Somente banco descartável.');
+require '/var/www/glpi/vendor/autoload.php';(new Glpi\Kernel\Kernel('production',false))->boot();
+use GlpiPlugin\Demandas\TimeManagementService as Times;
+use GlpiPlugin\Demandas\WorkSchedule as Schedule;
+use GlpiPlugin\Demandas\Profile as DP;
+global $DB;
+function ok(bool $yes,string $what):void{if(!$yes)throw new RuntimeException($what);echo "PASS: $what\n";}
+function fails(callable $fn,string $text):void{$failed=false;try{$fn();}catch(Throwable $e){$failed=str_contains($e->getMessage(),$text);}ok($failed,'Recusa: '.$text);}
+$u=new User();$uid=(int)$u->add(['name'=>'schedule-start-qa-'.bin2hex(random_bytes(6)),'entities_id'=>0,'is_active'=>1]);
+$_SESSION['glpiID']=$uid;$_SESSION['glpiactiveentities']=[0];$_SESSION['glpiactiveentities_string']='0';$_SESSION['glpiactiveprofile']=['interface'=>'central'];foreach(DP::definitions()as$key=>$_)$_SESSION['glpiactiveprofile'][$key]=READ;
+$DB->insert('glpi_plugin_demandas_user_time_settings',['users_id'=>$uid,'work_start'=>'08:00:00','work_end'=>'18:00:00','lunch_minutes'=>90,'tolerance_minutes'=>5,'working_days_json'=>'[1,2,3,4,5]','bank_initial_minutes'=>-120,'bank_start_date'=>'2026-12-01']);
+$t=new Times();Schedule::seed($uid,$t->settings($uid));
+$base=['work_start'=>'08:00','work_end'=>'18:00','lunch_minutes'=>120,'tolerance_minutes'=>5,'working_days'=>[1,2,3,4,5],'effective_from'=>'2026-12-15','schedule_reason'=>'QA nova vigência'];
+$t->saveDay($uid,'2026-12-11',[['time'=>'08:00'],['time'=>'12:00'],['time'=>'13:30'],['time'=>'18:00']],'keep',[]);
+$DB->insert('glpi_plugin_demandas_punches',['users_id'=>$uid,'punch_at'=>'2026-12-14 08:00:00','source'=>'manual','created_by'=>$uid]);
+$t->saveDay($uid,'2026-12-14',[],'keep',[]);
+$t->saveSettings($uid,$base);
+ok($t->month($uid,2026,12)['2026-12-14']['punches']===[],'Última marcação de 14/12 removida explicitamente');
+$t->saveDay($uid,'2026-12-14',[],'keep',[]);
+ok($t->pointBlocked($uid,'2026-12-14'),'Salvar vazio não libera novas marcações');
+foreach(['2026-12-15','2026-12-16']as$d)$t->saveDay($uid,$d,[['time'=>'08:00'],['time'=>'12:00'],['time'=>'14:00'],['time'=>'18:00']],'keep',[]);
+$oldDay=$t->month($uid,2026,12)['2026-12-11'];$currentDay=$t->month($uid,2026,12)['2026-12-15'];
+$points=static fn()=>array_values(iterator_to_array($DB->request(['FROM'=>'glpi_plugin_demandas_punches','WHERE'=>['users_id'=>$uid],'ORDER'=>'id'])));
+$beforePoints=$points();$active=Schedule::active(Schedule::rows($uid),date('Y-m-d'));
+$edit=array_replace($base,['schedule_action'=>'edit_active','schedule_id'=>$active['id'],'schedule_revision'=>Schedule::revision($active),'effective_from'=>'2026-12-14','schedule_reason'=>'QA correção de data sem registros']);
+$t->saveSettings($uid,$edit);
+$rows=Schedule::rows($uid);$corrected=Schedule::active($rows,date('Y-m-d'));
+ok($corrected['effective_from']==='2026-12-14'&&(int)$corrected['id']===(int)$active['id']&&count($rows)===2,'Corrige início 15 -> 14 sem duplicar a vigência');
+ok($corrected['created_by']===$active['created_by']&&$corrected['date_creation']===$active['date_creation'],'Autoria e criação originais preservadas');
+ok($points()===$beforePoints&&$t->month($uid,2026,12)['2026-12-11']===$oldDay&&$t->month($uid,2026,12)['2026-12-15']===$currentDay,'Ponto e resultados anteriores/atuais preservados, inclusive fatos de 15 e 16');
+ok(!$t->pointBlocked($uid,'2026-12-14')&&$t->month($uid,2026,12)['2026-12-14']['balance']===0,'Dia 14 neutro e liberado após correção');
+fails(fn()=>$t->saveSettings($uid,$edit),'mudou');
+$audit=$DB->request(['FROM'=>'glpi_plugin_demandas_time_audit','WHERE'=>['target_users_id'=>$uid,'action'=>'schedule.edit'],'ORDER'=>'id DESC','LIMIT'=>1])->current();
+$details=json_decode($audit['details_json'],true,512,JSON_THROW_ON_ERROR);
+ok($details['before']['effective_from']==='2026-12-15'&&$details['effective_from']==='2026-12-14'&&(int)$audit['actor_users_id']===$uid,'Correção auditada com data anterior/nova e ator');
+$t->saveDay($uid,'2026-12-14',[['time'=>'08:00']],'keep',[]);
+ok(count($t->month($uid,2026,12)['2026-12-14']['punches'])===1,'Pode relançar o ponto de 14 após corrigir início');
+echo "PASS: início corrigido sem recalcular fatos existentes\n";

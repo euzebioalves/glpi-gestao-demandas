@@ -1,5 +1,13 @@
 # Gestão de Demandas
 
+## 0.38.3 — vigências e documentação de Work Packages
+
+A aba Evolução da Demanda aparece logo após Chamado, também na navegação móvel. Inclui correção de perda de texto na alternância Markdown/visual e reorganização da Evolução da Demanda em seções, vínculos compactos e histórico recolhido, preservando campos e ações.
+
+Gestão em tabela com status, datas, jornada, carga semanal, autoria e coluna de ações. Os botões abrem modais para editar ou confirmar a operação com motivo obrigatório. Vigências encerradas têm aviso e opção explícita de retomar sem término; ativar mantendo um fim passado não libera o ponto de hoje.
+
+Gerenciar vigências permite editar a anterior, ativar/desativar, ajustar início/fim e remover logicamente a mais nova, preservando o histórico. Mudanças que afetariam dias registrados ficam bloqueadas. Exclusão de ponto somente na jornada vigente hoje; salvar a última exclusão permanece disponível. Direitos existentes preservados. [Roteiro de homologação](../../docs/RELEASE_0.38.3.md).
+
 ## Versão 0.38.2 — novo pacote de atualização
 
 Contém as mesmas correções da 0.38.1, com nova identificação para reinstalação e conferência. Preserva regras, dados, schema e permissões. Instalar o pacote completo na pasta ativa e concluir a atualização/ativação no GLPI, sem desinstalar. [Roteiro resumido](https://github.com/euzebioalves/glpi-gestao-demandas/blob/v0.38.2/docs/RELEASE_0.38.2.md).

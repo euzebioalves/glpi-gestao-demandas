@@ -1,0 +1,57 @@
+<?php
+declare(strict_types=1);
+if(getenv('GLPI_DB_HOST')!=='demandas-test-021-db')throw new RuntimeException('Somente banco descartável.');
+require '/var/www/glpi/vendor/autoload.php';(new Glpi\Kernel\Kernel('production',false))->boot();
+use GlpiPlugin\Demandas\TimeManagementService as Times;
+use GlpiPlugin\Demandas\WorkSchedule as Schedule;
+use GlpiPlugin\Demandas\Profile as DP;
+global $DB;
+function ok(bool $yes,string $what):void{if(!$yes)throw new RuntimeException($what);echo "PASS: $what\n";}
+function denied(callable $fn,string $text):void{$failed=false;try{$fn();}catch(Throwable $e){$failed=str_contains($e->getMessage(),$text);}ok($failed,'Recusa: '.$text);}
+$u=new User();$uid=(int)$u->add(['name'=>'schedule-manager-'.bin2hex(random_bytes(6)),'entities_id'=>0,'is_active'=>1]);
+$_SESSION['glpiID']=$uid;$_SESSION['glpiactiveentities']=[0];$_SESSION['glpiactiveentities_string']='0';$_SESSION['glpiactiveprofile']=['interface'=>'central'];foreach(DP::definitions()as$key=>$_)$_SESSION['glpiactiveprofile'][$key]=READ;
+$DB->insert('glpi_plugin_demandas_user_time_settings',['users_id'=>$uid,'work_start'=>'08:00:00','work_end'=>'18:00:00','lunch_minutes'=>90,'tolerance_minutes'=>5,'working_days_json'=>'[1,2,3,4,5]','bank_start_date'=>'2026-01-01']);
+$t=new Times();Schedule::seed($uid,$t->settings($uid));$previous=(int)Schedule::rows($uid)[0]['id'];
+$t->saveDay($uid,'2026-12-11',[['time'=>'08:00'],['time'=>'12:00'],['time'=>'13:30'],['time'=>'18:00']],'keep',[]);
+$DB->insert('glpi_plugin_demandas_punches',['users_id'=>$uid,'punch_at'=>'2026-12-14 08:00:00','source'=>'manual','created_by'=>$uid]);
+$t->saveSettings($uid,['work_start'=>'08:00','work_end'=>'18:00','lunch_minutes'=>120,'tolerance_minutes'=>5,'working_days'=>[1,2,3,4,5],'effective_from'=>'2026-12-15','schedule_reason'=>'QA 40 horas']);
+$current=(int)Schedule::active(Schedule::rows($uid),date('Y-m-d'))['id'];
+$row=static function(int $id)use($uid):array{foreach(Schedule::rows($uid)as$r)if((int)$r['id']===$id)return$r;throw new RuntimeException('Fixture inválido');};
+$act=static function(int $id,string $action,array $input=[])use($uid,$t,$row):void{$r=$row($id);$t->manageSchedule($uid,$action,$id,Schedule::revision($r),$input+['schedule_reason'=>'QA '.$action]);};
+$snapshot=static fn()=>array_values(iterator_to_array($DB->request(['FROM'=>'glpi_plugin_demandas_punches','WHERE'=>['users_id'=>$uid],'ORDER'=>'id'])));
+$points=$snapshot();$saldo=$t->balance($uid);$before=Schedule::rows($uid);
+denied(fn()=>$t->saveDay($uid,'2026-12-14',[],'keep',[]),'vigência ativa hoje');
+ok($snapshot()===$points,'POST não exclui ponto de jornada histórica inativa hoje');
+denied(fn()=>$act($previous,'edit',['lunch_minutes'=>120]),'Existem marcações');
+ok(Schedule::rows($uid)===$before,'Edição histórica bloqueada não deixa gravação parcial');
+$act($current,'deactivate');
+ok($t->pointBlocked($uid,'2026-12-15')&&$t->balance($uid)===$saldo,'Desativar atual sem fatos próprios preserva saldo e bloqueia novos pontos');
+denied(fn()=>$act($previous,'edit',['lunch_minutes'=>120]),'Existem marcações');
+$act($previous,'activate',['effective_to'=>'2026-12-14']);
+ok($t->pointBlocked($uid,'2026-12-15')&&!$t->canDeletePunches($uid,'2026-12-14'),'Ativar jornada encerrada não a torna vigente hoje nem libera após o fim');
+$act($previous,'edit',['effective_to'=>'']);
+ok(!$t->pointBlocked($uid,'2026-12-14')&&$t->canDeletePunches($uid,'2026-12-14'),'Reativação explícita e término estendido liberam manutenção na jornada vigente');
+ok($snapshot()===$points&&$t->balance($uid)===$saldo,'Ativação e extensão não regravam marcações ou recalculam saldos');
+$t->saveDay($uid,'2026-12-14',[],'keep',[]);ok($t->month($uid,2026,12)['2026-12-14']['punches']===[],'Pode excluir todas as marcações quando a jornada do dia é vigente hoje');
+$t->saveDay($uid,'2026-12-14',[],'keep',[]);ok($t->month($uid,2026,12)['2026-12-14']['balance']===0,'Salvar exclusão vazia é repetível e dia permanece neutro');
+denied(fn()=>$act($current,'activate'),'sobrepõem');
+$act($previous,'edit',['effective_to'=>'2026-12-14']);$act($current,'activate');
+ok((int)Schedule::active(Schedule::rows($uid),date('Y-m-d'))['id']===$current,'Pode retornar à jornada mais nova após ajustar término da anterior');
+$t->saveDay($uid,'2026-12-15',[['time'=>'08:00'],['time'=>'12:00'],['time'=>'14:00'],['time'=>'18:00']],'keep',[]);
+$facts=$snapshot();$state=Schedule::rows($uid);
+denied(fn()=>$act($current,'remove'),'Existem marcações');denied(fn()=>$act($current,'deactivate'),'Existem marcações');denied(fn()=>$act($current,'edit',['lunch_minutes'=>90]),'Existem marcações');
+ok($snapshot()===$facts&&Schedule::rows($uid)===$state,'Remoção/desativação/edição que afetariam saldo ficam bloqueadas');
+$t->saveDay($uid,'2026-12-15',[],'keep',[]);$act($current,'remove');
+ok($row($current)['is_removed']===1&&count(Schedule::rows($uid))===2,'Remover mais nova mantém o registro completo para auditoria');
+denied(fn()=>$act($previous,'remove'),'mais nova');
+$act($previous,'activate',['effective_to'=>'2026-12-15']);
+ok(!$t->pointBlocked($uid,'2026-12-15')&&$t->pointBlocked($uid,'2026-12-16'),'Fim inclusivo permite o último dia e bloqueia o seguinte');
+denied(fn()=>$t->savePunches($uid,'2026-12-16',['08:00']),'PONTO BLOQUEADO');
+$revision=Schedule::revision($row($previous));$act($previous,'edit',['schedule_reason'=>'QA revisão nominal']);
+denied(fn()=>$t->manageSchedule($uid,'edit',$previous,$revision,['schedule_reason'=>'QA formulário antigo']),'mudou');
+$state=Schedule::rows($uid);
+$DB->doQuery("CREATE TRIGGER schedule_manage_fail_audit BEFORE INSERT ON glpi_plugin_demandas_time_audit FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic manager audit failure'");
+try{$failed=false;try{$act($previous,'deactivate');}catch(Throwable){$failed=true;}ok($failed&&Schedule::rows($uid)===$state,'Falha de auditoria reverte gerenciamento inteiro');}finally{$DB->doQuery('DROP TRIGGER IF EXISTS schedule_manage_fail_audit');}
+$_SESSION['glpiactiveprofile'][DP::VIEW_OWN_ATTENDANCE]=0;
+$noAccess=false;try{$act($previous,'deactivate');}catch(Glpi\Exception\Http\AccessDeniedHttpException){$noAccess=true;}ok($noAccess,'Gerenciar exige direito próprio no backend');
+echo "PASS: ciclo de vigências, limites de datas, proteção de fatos e auditoria\n";

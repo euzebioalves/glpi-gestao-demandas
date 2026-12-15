@@ -1,5 +1,13 @@
 # MVP de Gestão de Demandas — GLPI + OpenProject
 
+## 0.38.3 — vigências e documentação de Work Packages
+
+A aba Evolução da Demanda aparece logo após Chamado, também na navegação móvel. Inclui correção de perda de texto na alternância Markdown/visual e reorganização da Evolução da Demanda em seções, vínculos compactos e histórico recolhido, preservando campos e ações.
+
+Gestão em tabela com status, datas, jornada, carga semanal, autoria e coluna de ações. Os botões abrem modais para editar ou confirmar a operação com motivo obrigatório.
+
+Edição de jornadas anteriores, ativação/desativação, término explícito e remoção lógica da mais nova, com proteção dos saldos históricos e auditoria. Exclusão de marcações limitada à jornada vigente hoje, conforme decisão do usuário. Correção do botão após a última exclusão e do início 15 -> 14 quando não afeta fatos. [Regras e homologação](docs/RELEASE_0.38.3.md).
+
 ## Plugin 0.38.2 — novo pacote de atualização
 
 Reempacota as correções da 0.38.1 com nova identificação de versão. Sem mudança de regras, schema ou permissões. Substituir a pasta ativa pelo pacote completo e concluir a atualização/ativação no GLPI; se persistir a versão antiga, conferir o diretório ativo e o cache do PHP. [Instalação resumida](docs/RELEASE_0.38.2.md).

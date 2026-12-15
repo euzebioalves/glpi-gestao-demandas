@@ -130,7 +130,7 @@ def main():
         # Mock servers bind loopback and are stopped even when tests fail.
         workers = []
         try:
-            for port, file in [(8398, 'operations-api.php'), (8399, 'security-content-api.php')]:
+            for port, file in [(8398, 'operations-api.php'), (8399, 'security-content-api.php'), (8392, 'documentation-api.php')]:
                 pid = run('docker', 'exec', C, 'sh', '-c',
                           f'php -S 127.0.0.1:{port} /tmp/{file} >/tmp/quality-{port}.log 2>&1 & echo $!', capture=True).strip()
                 workers.append(pid)
@@ -145,6 +145,10 @@ def main():
             run('node', 'tests/schedule-versions.cjs')
             php('attendance-maintenance.php')
             run('node', 'tests/attendance-maintenance.cjs')
+            php('schedule-start.php')
+            php('schedule-management.php')
+            run('node', 'tests/schedule-management.cjs')
+            run('node', 'tests/documentation.cjs')
         finally:
             for pid in workers:
                 if pid.isdigit():

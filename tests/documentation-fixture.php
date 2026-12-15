@@ -9,7 +9,7 @@ use GlpiPlugin\Demandas\TicketDemand;
 global $DB;
 $input=json_decode(stream_get_contents(STDIN),true,flags:JSON_THROW_ON_ERROR);
 if ($input['mode']==='seed') {
-    Config::setConfigurationValues(DC::CONTEXT,['openproject_internal_url'=>'http://127.0.0.1:8397/api/v3','openproject_external_url'=>'https://openproject.example.invalid','classification_source_json'=>'{}','work_package_templates_json'=>json_encode(['bug'=>"## BUG\n\nDocumentar **resultado**.\n\n```php\necho 'teste';\n```\n\n| Campo | Valor |\n| --- | --- |\n| QA | Sim |"])]);
+    Config::setConfigurationValues(DC::CONTEXT,['openproject_internal_url'=>'http://127.0.0.1:8392/api/v3','openproject_external_url'=>'https://openproject.example.invalid','classification_source_json'=>'{}','work_package_templates_json'=>json_encode(['bug'=>"## BUG\n\nDocumentar **resultado**.\n\n```php\necho 'teste';\n```\n\n| Campo | Valor |\n| --- | --- |\n| QA | Sim |"])]);
     $DB->insert('glpi_tickets',['name'=>'QA documentação '.bin2hex(random_bytes(5)),'content'=>'Relato privado que não deve ir à WP','entities_id'=>0,'status'=>1,'date'=>'2026-10-16 09:00:00','date_mod'=>'2026-10-16 09:00:00']);$ticket=(int)$DB->insertId();
     $wp=random_int(980000,989999);TicketDemand::saveLink($ticket,$wp,77,'Projeto QA','qa',88,'Bug','Entregue');
     echo json_encode(['ticket'=>$ticket,'wp'=>$wp]);

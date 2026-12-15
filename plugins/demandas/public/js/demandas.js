@@ -13,6 +13,42 @@
         return match ? Number(match[1]) : 0;
     };
 
+    // Preserve the native links, events and authorization; only move the
+    // existing plugin tab. GLPI's mobile selector uses the links' indexes.
+    function positionEvolutionTab() {
+        if (!ticketId()) return;
+        const tabs = document.getElementById('tabspanel');
+        const select = document.getElementById('tabspanel-select');
+        if (!tabs || !select) return;
+        const links = [...tabs.querySelectorAll(':scope > li > a')];
+        const key = link => {
+            const url = link.getAttribute('data-glpi-ajax-content');
+            return url ? new URL(url, location.origin).searchParams.get('_glpi_tab') : null;
+        };
+        const main = links.find(link => key(link) === 'Ticket$main');
+        const evolution = links.find(link => key(link) === 'GlpiPlugin\\Demandas\\TicketDemand$1');
+        if (!main || !evolution || main.parentElement.nextElementSibling === evolution.parentElement) return;
+        const options = new Map(links.map((link, index) => [link, [...select.options].find(option => option.value === String(index))]));
+        const selected = select.selectedOptions[0];
+        main.parentElement.after(evolution.parentElement);
+        [...tabs.querySelectorAll(':scope > li > a')].forEach((link, index) => {
+            const option = options.get(link);
+            if (option) { option.value = String(index); select.append(option); }
+        });
+        if (selected) select.value = selected.value;
+    }
+    if (/\/front\/ticket\.form\.php$/.test(location.pathname)) {
+        let scheduled = false;
+        const refresh = () => {
+            if (scheduled) return;
+            scheduled = true;
+            requestAnimationFrame(() => { scheduled = false; positionEvolutionTab(); });
+        };
+        new MutationObserver(refresh).observe(document.documentElement, {childList: true, subtree: true});
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh, {once: true});
+        else refresh();
+    }
+
     const sourcePhase = () => {
         const source = document.getElementById('demandas-public-phase-source');
         return source?.dataset?.publicPhase || '';
