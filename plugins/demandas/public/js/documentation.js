@@ -112,7 +112,9 @@
                     },
                     onClose: () => { const model = codeEditor?.getModel(); codeEditor?.dispose(); model?.dispose(); }
                 });
-                codeEditor = monaco.editor.create(document.getElementById('demandas-code-editor'), {value: current, language: selectedLanguage, automaticLayout: true, minimap: {enabled: false}, theme: document.documentElement.dataset.glpiThemeDark === '1' ? 'vs-dark' : 'vs', scrollBeyondLastLine: false});
+                // The bundled Monaco can reject its word-occurrence delay when
+                // this short-lived dialog closes. Syntax coloring is independent.
+                codeEditor = monaco.editor.create(document.getElementById('demandas-code-editor'), {value: current, language: selectedLanguage, automaticLayout: true, minimap: {enabled: false}, occurrencesHighlight: 'off', theme: document.documentElement.dataset.glpiThemeDark === '1' ? 'vs-dark' : 'vs', scrollBeyondLastLine: false});
                 codeEditor.focus();
             } catch (error) { report(error.message, true); }
         }

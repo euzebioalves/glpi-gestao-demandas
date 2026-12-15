@@ -15,7 +15,7 @@ const base = 'http://127.0.0.1:8386', endpoint = '/plugins/demandas/front/work-p
     const browser = await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL || 'msedge', headless:true});
     try {
         const context = await browser.newContext({viewport:{width:1366,height:900}});
-        const page = await context.newPage(); const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error('Browser:',error.message);});
+        const page = await context.newPage(); const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error('Browser:',error.stack || error.message);});
         async function login(page, role) {
             await page.goto(base); await page.locator('[name=login_name]').fill('reconciliation-'+role); await page.locator('[name=login_password]').fill(password);
             await Promise.all([page.waitForNavigation(), page.locator('[name=submit]').click()]);
@@ -28,6 +28,12 @@ const base = 'http://127.0.0.1:8386', endpoint = '/plugins/demandas/front/work-p
         await page.locator('#demandas-code-editor .monaco-editor').waitFor();
         await page.evaluate(()=>{monaco.editor.getModels()[0].setValue('const teste = "<b>";\nconsole.log(teste);');});
         await page.getByRole('button',{name:'Inserir código',exact:true}).click();
+        for(let round=0;round<3;round++){
+            await page.getByRole('button',{name:'Inserir ou editar bloco de código com linguagem',exact:true}).click();
+            await page.locator('#demandas-code-editor .monaco-editor').waitFor();
+            await page.evaluate(()=>monaco.editor.getModels()[0].setValue('const ocorrencia = 1;\nconsole.log(ocorrencia);'));
+            await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+        }
         await page.evaluate(()=>{tinymce.activeEditor.setContent('<h2>QA <em>documentação</em></h2><pre class="language-javascript"><code>const x = `a`;\nconsole.log("&lt;b&gt;");</code></pre><table><tbody><tr><td>QA</td><td>Teste</td></tr></tbody></table>');});
         await page.waitForFunction(()=>new Set([...tinymce.activeEditor.getBody().querySelectorAll('pre span')].map(span=>span.style.color)).size>1);
         await page.locator('.doc-files').setInputFiles({name:'evidencia.txt',mimeType:'text/plain',buffer:Buffer.from('Evidência fictícia')});

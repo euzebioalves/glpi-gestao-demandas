@@ -2,6 +2,8 @@
 
 ## 0.38.3 — vigências e documentação de Work Packages (15/12/2026)
 
+CI inicial do PR #28 passou nos fluxos funcionais, mas encontrou um cancelamento JavaScript no Monaco. Configuração local do popup: occurrencesHighlight off, sem trocar biblioteca nem filtrar exceções. Regressão inclui fechamentos rápidos e captura stack de pageerror. Conferir a execução do commit corrigido antes de merge/release.
+
 Validação humana aprovada em 15/12/2026. Usuário autorizou publicar na main e gerar a versão de produção. Consolidar somente os arquivos desta melhoria; documentos/PDFs não relacionados continuam fora do commit. Conferir workflow do PR e da main antes da release, gerar ZIP do commit final e publicar checksum/manifesto/roteiro de instalação. As notas abaixo de candidata/espera de validação descrevem etapas anteriores e estão superadas por esta autorização.
 
 Posição da aba solicitada: demandas.js move apenas o link existente TicketDemand$1 após Ticket$main e sincroniza índices/opções do seletor móvel; observação idempotente cobre reinserção por AJAX. Não alterar o núcleo ou criar abas para perfis sem autorização.
